@@ -4,7 +4,7 @@
   "version": "1.0.10",
   "description": "Marquee TV",
   "main": "main.cjs",
-  "author": "Tim Cermak",
+  "author": "Marquee",
   "license": "UNLICENSED",
   "private": true,
   "scripts": {

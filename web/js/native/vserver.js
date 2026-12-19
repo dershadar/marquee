@@ -149,7 +149,8 @@ async function account(post) {
     if (!p.replace(/^﻿/, '').trimStart().startsWith('#EXTM3U')) return json({ error: 'That link did not return a playlist. Check it in VLC, then paste it again.' }, 400);
     return json({ saved: false, link: post.link });
   }
-  const host = String(post.host || 'https://starlite.best').replace(/\/+$/, '');
+  const host = String(post.host || '').replace(/\/+$/, '');
+  if (!host) return json({ error: 'Enter your provider\'s address.' }, 400);
   if (!post.user || !post.pass) return json({ error: 'Enter your username and password.' }, 400);
   const link = `${host}/api/list/${encodeURIComponent(post.user)}/${encodeURIComponent(post.pass)}/m3u8/livetv`;
   const p = await peek(link).catch(() => '');
