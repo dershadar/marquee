@@ -180,7 +180,7 @@ export function renderWelcome(v, tab = 'login', err = '') {
         <div class="field"><label for="lPass">Password</label><input class="input" id="lPass" name="password" type="password" required autocomplete="current-password"></div>
       </div>
       <label class="check web-only"><input type="checkbox" id="lRemember" checked> Remember on this server, so every device opens already signed in</label>
-      <details><summary class="muted" style="cursor:pointer">Provider address</summary><div class="field" style="margin-top:8px"><label for="lHost">Address</label><input class="input" id="lHost" value="${esc(lm ? lm[1] : 'https://starlite.best')}" autocomplete="off"></div></details>
+      <div class="field"><label for="lHost">Provider address</label><input class="input" id="lHost" value="${esc(lm ? lm[1] : '')}" placeholder="https://provider.example" required autocomplete="off" autocapitalize="off" spellcheck="false"></div>
       <button class="btn primary" type="submit" style="align-self:flex-start">Sign in</button>
     </form>` : tab === 'xtream' ? `<form class="panel" id="xtreamForm" autocomplete="on">
       <p>Use the same details as your Startup Show or other IPTV app: the server address, username and password from your provider.</p>

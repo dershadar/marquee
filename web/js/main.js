@@ -337,7 +337,7 @@ async function act(a, t, e) {
 document.addEventListener('submit', async (e) => {
   const f = e.target; e.preventDefault();
   if (f.id === 'loginForm') {
-    const user = $('#lUser').value.trim(), pass = $('#lPass').value, host = ($('#lHost').value.trim() || 'https://starlite.best').replace(/\/+$/, '');
+    const user = $('#lUser').value.trim(), pass = $('#lPass').value, host = $('#lHost').value.trim().replace(/\/+$/, '');
     const remember = $('#lRemember').checked;
     busy('Signing in…');
     try {
