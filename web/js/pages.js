@@ -158,6 +158,31 @@ export function programmeModal(ch, prog) {
     </div>`);
 }
 
+/* ---------- First-run setup ---------- */
+// A new install asks for the viewer's name and their own M3U link (no build carries one), plus an optional guide
+// link and whether this is a kids profile. Everything is kept on this device. Other ways to sign in (provider login,
+// another provider, the demo) are one step away on the regular welcome screen.
+export function renderSetup(v, err = '') {
+  const p = currentProfile();
+  draw(v, `<div class="welcome"><div class="welcome-card">
+    <span class="bulbs" aria-hidden="true" style="align-self:flex-start"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+    <h1>Marquee</h1>
+    <p class="muted" style="margin:0;font-size:17px">Welcome. Tell Marquee who you are and where your TV comes from. This is saved on this device only.</p>
+    ${err ? `<div class="panel" style="border-color:var(--live);padding:16px"><b>That didn't work</b><p style="color:var(--fg-2)">${esc(err)}</p></div>` : ''}
+    <form class="panel" id="setupForm" autocomplete="off">
+      <div class="field"><label for="suName">Your name</label><input class="input" id="suName" maxlength="20" required value="${esc(p.name === 'Me' ? '' : p.name)}" autocapitalize="words" spellcheck="false"></div>
+      <div class="field"><label for="suUrl">Your M3U link</label><input class="input" id="suUrl" required placeholder="https://provider.example/get.php?username=…" autocapitalize="off" spellcheck="false"></div>
+      <p id="suSniff" class="muted" style="margin:0" hidden>Found your provider's Live TV, Movies and TV Shows lists. All three will be loaded.</p>
+      <div class="field"><label for="suEpg">Guide link (optional)</label><input class="input" id="suEpg" placeholder="https://…/guide.xml" autocapitalize="off" spellcheck="false"></div>
+      <label class="check"><input type="checkbox" id="suKids"${p.kids ? ' checked' : ''}> Kids profile (family and kids categories only)</label>
+      <button class="btn primary" type="submit" style="align-self:flex-start">${solid.play}Start watching</button>
+    </form>
+    <p class="muted" style="margin:0;font-size:14px">No M3U link? <button class="link-btn" type="button" data-act="setup-other">Sign in another way or try the demo</button></p>
+  </div></div>`);
+  $('#suUrl').addEventListener('input', (e) => { $('#suSniff').hidden = !expandLinks(e.target.value); });
+  $('#suName').focus();
+}
+
 /* ---------- Sign in ---------- */
 export function renderWelcome(v, tab = 'login', err = '') {
   const s = settings.source || {};
