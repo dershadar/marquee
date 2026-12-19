@@ -49,6 +49,13 @@ public class MainActivity extends BridgeActivity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
+        // A remote's OK (D-pad centre) never reaches the page while a text box has focus: the WebView keeps it, so
+        // OK could not open the keyboard. Hand it over as Enter, which the page gets everywhere (on buttons and
+        // links Enter clicks, as OK did).
+        if (k == KeyEvent.KEYCODE_DPAD_CENTER) {
+            return super.dispatchKeyEvent(new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), KeyEvent.KEYCODE_ENTER,
+                e.getRepeatCount(), e.getMetaState(), e.getDeviceId(), e.getScanCode(), e.getFlags(), e.getSource()));
+        }
         // The Menu key never reaches the page on its own; hand it over as the ContextMenu key (the player opens
         // the channel list with it).
         if (k == KeyEvent.KEYCODE_MENU && bridge != null) {
