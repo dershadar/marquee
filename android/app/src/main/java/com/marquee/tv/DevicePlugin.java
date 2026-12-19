@@ -19,6 +19,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.speech.SpeechRecognizer;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -135,6 +136,16 @@ public class DevicePlugin extends Plugin {
             getActivity().runOnUiThread(() -> {
                 getActivity().finishAndRemoveTask();
                 new Handler(Looper.getMainLooper()).postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 400);
+            });
+        }
+
+        /** Closes the on-screen keyboard, when the page moves on to another box (see focusLikeRemote in spatial.js). */
+        @JavascriptInterface
+        public void hideKeyboard() {
+            getActivity().runOnUiThread(() -> {
+                WebView wv = bridge.getWebView();
+                InputMethodManager imm = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.hideSoftInputFromWindow(wv.getWindowToken(), 0);
             });
         }
 
