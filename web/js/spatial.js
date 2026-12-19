@@ -73,7 +73,7 @@ const TEXT = 'input:not([type=checkbox]):not([type=radio]):not([type=range]), te
 export function focusLikeRemote(el) {
   if (!el) return;
   if (TV()) document.documentElement.classList.add('kbd-nav');
-  if (TV() && el.matches(TEXT)) { el.blur(); el.inputMode = 'none'; }
+  if (TV() && el.matches(TEXT)) { el.blur(); el.inputMode = 'none'; window.MQAndroid?.hideKeyboard?.(); }
   el.focus({ preventScroll: true });
 }
 /**
@@ -169,7 +169,16 @@ export function spatialKey(e) {
   const active = document.activeElement;
   const resting = TV() && active?.matches?.(TEXT) && active.inputMode === 'none';
   const typing = active && /INPUT|TEXTAREA|SELECT/.test(active.tagName) && !resting;
-  if (e.key === 'Enter' && resting) { active.blur(); active.inputMode = ''; active.focus(); active.click(); return true; }
+  if (e.key === 'Enter' && resting) {
+    // In the Android app OK reaches the page as Enter (MainActivity), so this counts as the viewer's own action
+    // and the on-screen keyboard opens.
+    active.blur(); active.inputMode = ''; active.focus(); active.click();
+    return true;
+  }
+  // OK on a TV arrives as Enter (MainActivity), and Enter on a checkbox would send its form instead of ticking it,
+  // so tick it; on a drop-down, open it.
+  if (e.key === 'Enter' && active?.matches?.('input[type=checkbox], input[type=radio]')) { active.click(); return true; }
+  if (e.key === 'Enter' && active?.tagName === 'SELECT') { try { active.showPicker(); } catch { active.click(); } return true; }
   if (dir) {
     if (typing && (dir[0] !== 0 || active.tagName === 'SELECT')) return false;   // let the caret / list move
     // A held button repeats faster than a slow TV box can draw; drop repeats that have been waiting, so
@@ -286,8 +295,12 @@ function place(saved, { samePage = true } = {}) {
   else if (samePage) el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
 }
 
-// Leaving a text box on a TV puts it back to not opening the keyboard by itself.
-addEventListener('focusout', (e) => { if (TV() && e.target.matches?.(TEXT)) e.target.inputMode = 'none'; }, true);
+// Leaving a text box on a TV puts it back to not opening the keyboard by itself. Only when focus really moved on:
+// the on-screen keyboard opening takes focus from the page for a moment, and the box must stay in typing mode then.
+addEventListener('focusout', (e) => {
+  const el = e.target;
+  if (TV() && el.matches?.(TEXT)) setTimeout(() => { if (document.activeElement !== el) el.inputMode = 'none'; }, 0);
+}, true);
 
 // Mouse use hides the focus ring again (a TV keeps it: there is nothing else to show where you are).
 addEventListener('pointerdown', () => { if (!TV()) document.documentElement.classList.remove('kbd-nav'); }, true);
