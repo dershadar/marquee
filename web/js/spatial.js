@@ -65,6 +65,29 @@ function nearest(list) {
   return best;
 }
 const TEXT = 'input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea';
+/**
+ * Puts focus on an element the way the remote would. A text box on a TV is focused "resting": highlighted, with
+ * no keyboard, so the arrows still move on and OK opens the keyboard. Focusing it directly would leave it in
+ * typing mode, where OK submits the form and some TV boxes pop up a keyboard that takes over the arrows.
+ */
+export function focusLikeRemote(el) {
+  if (!el) return;
+  if (TV()) document.documentElement.classList.add('kbd-nav');
+  if (TV() && el.matches(TEXT)) { el.blur(); el.inputMode = 'none'; }
+  el.focus({ preventScroll: true });
+}
+/**
+ * In a form of text boxes, the keyboard's Enter (Next/Done on a TV) moves on to the next box instead of sending
+ * the form early; on the last one it moves to the form's main button. `fields` are the boxes in order.
+ */
+export function enterMovesOn(form, fields) {
+  form.addEventListener('keydown', (e) => {
+    const at = fields.indexOf(e.target);
+    if (e.key !== 'Enter' || at < 0 || (TV() && e.target.inputMode === 'none')) return;
+    e.preventDefault(); e.stopPropagation();
+    focusLikeRemote(fields[at + 1] || form.querySelector('.btn.primary'));
+  });
+}
 function go(el, dir) {
   // On a TV, passing over a text box must not pop up the on-screen keyboard; OK opens it (see spatialKey).
   if (TV() && el.matches(TEXT)) el.inputMode = 'none';

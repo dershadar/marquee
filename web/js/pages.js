@@ -7,6 +7,7 @@ import { settings, data, isFav, inAnyList, progress, pct, hasReminder, getProfil
 import { art, shelf, emptyState } from './components.js';
 import { movieInfo, showInfo, similar } from './meta.js';
 import { modal } from './ui.js';
+import { focusLikeRemote, enterMovesOn } from './spatial.js';
 import { G } from './guidesrv.js';
 import { onDemand, toItem, remember } from './library.js';
 import { detailAvail } from './avail.js';
@@ -168,6 +169,7 @@ export function renderSetup(v, err = '') {
     <span class="bulbs" aria-hidden="true" style="align-self:flex-start"><i></i><i></i><i></i><i></i><i></i><i></i></span>
     <h1>Marquee</h1>
     <p class="muted" style="margin:0;font-size:17px">Welcome. Tell Marquee who you are and where your TV comes from. This is saved on this device only.</p>
+    ${window.MQ_TV ? '<p class="muted" style="margin:0;font-size:15px">With the remote: move with the arrows, press OK on a box to type in it, then Next or Done on the keyboard to go on.</p>' : ''}
     ${err ? `<div class="panel" style="border-color:var(--live);padding:16px"><b>That didn't work</b><p style="color:var(--fg-2)">${esc(err)}</p></div>` : ''}
     <form class="panel" id="setupForm" autocomplete="off">
       <div class="field"><label for="suName">Your name</label><input class="input" id="suName" maxlength="20" required value="${esc(p.name === 'Me' ? '' : p.name)}" autocapitalize="words" spellcheck="false"></div>
@@ -180,7 +182,8 @@ export function renderSetup(v, err = '') {
     <p class="muted" style="margin:0;font-size:14px">No M3U link? <button class="link-btn" type="button" data-act="setup-other">Sign in another way or try the demo</button></p>
   </div></div>`);
   $('#suUrl').addEventListener('input', (e) => { $('#suSniff').hidden = !expandLinks(e.target.value); });
-  $('#suName').focus();
+  enterMovesOn($('#setupForm'), [$('#suName'), $('#suUrl'), $('#suEpg')]);
+  focusLikeRemote($('#suName'));
 }
 
 /* ---------- Sign in ---------- */
@@ -262,7 +265,8 @@ export function renderProfilePicker(v, adding = false) {
     </form>` : '<p class="who-hint">Profiles keep their own lists, favorites and progress. Manage them in Settings.</p>'}
   </div>`);
   // Focus straight away so a TV remote's OK works without hunting for the cursor first.
-  (adding ? v.querySelector('#pickName') : v.querySelector('.who-card[data-last]') || v.querySelector('.who-card'))?.focus();
+  if (adding) focusLikeRemote(v.querySelector('#pickName'));
+  else (v.querySelector('.who-card[data-last]') || v.querySelector('.who-card'))?.focus();
 }
 
 /* ---------- Settings ---------- */
