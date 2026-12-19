@@ -4,7 +4,7 @@ import { configureNet, checkProxy } from './net.js';
 import { C, loadCatalog, loadGuide, applyGuide, addEventListings, visible, isSportsItem, nowNext, catFlags, expandLinks } from './catalog.js';
 import * as U from './user.js';
 import { V, renderHome, renderMovies, renderShows, renderLive, renderLocal, renderGuide, renderSportsLive, renderSportsVod, renderMyList, renderSearch, refreshPreview, liveList, guideChannels } from './views.js';
-import { D, S, renderDetail, renderWelcome, renderProfilePicker, renderSettings, programmeModal } from './pages.js';
+import { D, S, renderDetail, renderWelcome, renderSetup, renderProfilePicker, renderSettings, programmeModal } from './pages.js';
 import { P, openPlayer, closePlayer, playerKey, playerOpen, playerBack, openMultiview, closeMultiview, multiviewOpen, multiviewKey } from './player.js';
 import { openMenu, closeMenu, modal, closeModal, modalOpen, askPin } from './ui.js';
 import { showInfo } from './meta.js';
@@ -281,6 +281,11 @@ async function act(a, t, e) {
     case 'demo': return connect({ type: 'demo' }, { force: true, tab: 'demo' });
     case 'pick-add': return renderProfilePicker(view, true);
     case 'pick-cancel': return renderProfilePicker(view);
+    case 'setup-other': {
+      // The name is still wanted; the sign-in itself happens on the regular welcome screen.
+      if (!saveSetupProfile()) return;
+      return renderWelcome(view, 'm3u');
+    }
     case 'pick-file': return $('#fileInput').click();
     case 'pick-epg': return $('#epgFileInput').click();
     case 'use-login': { const x = JSON.parse(d.x); U.settings.source = { type: 'xtream', ...x }; return renderWelcome(view, 'xtream'); }
@@ -334,8 +339,27 @@ async function act(a, t, e) {
 }
 
 /* ---------- Forms, inputs, toggles ---------- */
+// First-run setup: the name and kids choice go to the install's first profile, and setup is not shown again.
+function saveSetupProfile() {
+  const name = $('#suName').value.trim().slice(0, 20);
+  if (!name) { $('#suName').focus(); toast('Enter your name first'); return false; }
+  U.updateProfile(U.currentProfile().id, { name, kids: $('#suKids').checked });
+  store.set('mq.setup', 1); store.set('mq.picked', 1); app.picked = true;
+  return true;
+}
+
 document.addEventListener('submit', async (e) => {
   const f = e.target; e.preventDefault();
+  if (f.id === 'setupForm') {
+    const url = $('#suUrl').value.trim();
+    if (!saveSetupProfile()) return;
+    if (!url) { $('#suUrl').focus(); return toast('Paste your M3U link'); }
+    const urls = expandLinks(url);
+    // Kept in memory first so the welcome screen can show the link again if loading it fails.
+    U.settings.source = { type: 'm3u', url, ...(urls ? { urls } : {}), epgUrl: $('#suEpg').value.trim() };
+    U.settings.noAuto = false; U.saveSettings();
+    return connect(U.settings.source, { force: true, tab: 'm3u' });
+  }
   if (f.id === 'loginForm') {
     const user = $('#lUser').value.trim(), pass = $('#lPass').value, host = $('#lHost').value.trim().replace(/\/+$/, '');
     const remember = $('#lRemember').checked;
@@ -598,7 +622,12 @@ window.mqStop = () => { if (playerOpen()) closePlayer(); if (multiviewOpen()) cl
   heroTimer();
   // The desktop and Android apps look for a newer build shortly after starting.
   if (window.MQ_NATIVE) import('./native/update.js').then((m) => setTimeout(m.checkForUpdate, 5000)).catch(() => {});
-  // No build carries a provider link: everyone signs in with their own on first run.
+  // No build carries a provider link. A new install asks for the viewer's name and their own M3U link first;
+  // installs that already have a sign-in or profiles skip that.
+  if (!store.get('mq.setup')) {
+    if (U.settings.source || store.get('mq.profiles')) store.set('mq.setup', 1);
+    else { renderSetup(view); return; }
+  }
   if (!U.settings.source || (U.settings.noAuto && U.settings.source.type !== 'demo')) {
     // A sign-in saved on this server lets any device open straight into the app.
     const acct = U.settings.noAuto ? null : await savedAccount().catch(() => null);

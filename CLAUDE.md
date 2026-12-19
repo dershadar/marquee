@@ -36,7 +36,7 @@ To release, bump `version` and merge to `main`, then run `dist:win`, `android:ap
 
 ## Sign-in and profiles
 
-No build carries a provider link: the code and every build are public, so each person enters their own sign-in (M3U link, provider login or the demo) on first run. `scripts/stamp-version.cjs` deletes any `web/js/native/source.js` left by older builds, which carried a family link. Installs that already have a sign-in saved keep it after updating. Every launch asks "Who's watching?", with an Add profile option.
+No build carries a provider link: the code and every build are public, so each person enters their own sign-in (M3U link, provider login or the demo) on first run. `scripts/stamp-version.cjs` deletes any `web/js/native/source.js` left by older builds, which carried a family link. Installs that already have a sign-in saved keep it after updating. A new install (no sign-in and no profiles saved) opens on a first-run setup screen (`renderSetup` in `pages.js`, flag `mq.setup`) that asks for the viewer's name, their M3U link, an optional guide link and whether it is a kids profile, and stores them in the install's first profile and settings. "Sign in another way or try the demo" saves the name and goes to the regular welcome screen. When there is more than one profile, every launch asks "Who's watching?", with an Add profile option.
 
 ## Build machine
 
