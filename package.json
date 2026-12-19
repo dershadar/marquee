@@ -1,0 +1,51 @@
+{
+  "name": "marquee",
+  "productName": "Marquee",
+  "version": "1.0.10",
+  "description": "Marquee TV",
+  "main": "main.cjs",
+  "author": "Tim Cermak",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "node scripts/stamp-version.cjs && electron .",
+    "dist:win": "node scripts/stamp-version.cjs && electron-builder --win",
+    "android:sync": "cap sync android",
+    "android:apk": "node scripts/android-apk.cjs",
+    "android:banner": "electron scripts/render-banner.cjs",
+    "release": "node scripts/release.cjs"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^8.5.3",
+    "@capacitor/cli": "^8.5.3",
+    "@capacitor/core": "^8.5.3",
+    "electron": "33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.marquee.tv",
+    "productName": "Marquee",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "relay.cjs",
+      "build/icon.png",
+      "web/**/*"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true
+    },
+    "afterSign": "build/after-sign.cjs"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "appId": "com.marquee.tv",
+  "appName": "Marquee",
+  "webDir": "web",
+  "android": { "allowMixedContent": true }
+}

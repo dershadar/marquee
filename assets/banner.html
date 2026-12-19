@@ -1,0 +1,42 @@
+<!doctype html>
+<!-- Android TV launcher banner (320x180dp, rendered at xhdpi 640x360). Render with: node scripts/render-banner.cjs -->
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../web/vendor/fonts.css">
+<style>
+  html, body { margin: 0; width: 640px; height: 360px; background: #0b0a0c; overflow: hidden; }
+  .sign {
+    position: absolute; left: 40px; top: 52px; width: 560px; height: 256px; box-sizing: border-box;
+    background: #e9b949; border-radius: 36px; padding: 30px;
+  }
+  .face {
+    width: 100%; height: 100%; background: #1f1607; border-radius: 22px;
+    display: grid; place-items: center;
+    font: 900 112px/1 "Big Shoulders Display", sans-serif; letter-spacing: 6px; color: #e9b949;
+    padding-left: 6px; box-sizing: border-box;
+    will-change: transform; /* grayscale text antialiasing, no colored fringes */
+  }
+  .bulb { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #fff3d6; }
+</style>
+</head>
+<body>
+  <div class="sign" id="sign"><div class="face">MARQUEE</div></div>
+  <script>
+    // Bulbs along the frame's centerline, evenly spaced like the app icon.
+    const s = document.getElementById('sign'), W = 560, H = 256, m = 15;
+    const add = (x, y) => { const b = document.createElement('i'); b.className = 'bulb'; b.style.left = x + 'px'; b.style.top = y + 'px'; s.appendChild(b); };
+    for (let i = 0; i < 13; i++) { const x = 46 + i * (W - 92) / 12; add(x, m); add(x, H - m); }
+    for (let i = 0; i < 4; i++) { const y = 64 + i * (H - 128) / 3; add(m, y); add(W - m, y); }
+    // Shrink the word until it sits inside the sign's face with a margin, whatever font actually loaded.
+    const fit = () => {
+      const f = s.querySelector('.face'), max = f.clientWidth - 56;
+      const t = document.createElement('span'); t.textContent = f.textContent; f.textContent = ''; f.appendChild(t);
+      let size = 112;
+      f.style.fontSize = size + 'px';
+      while (t.offsetWidth > max && size > 20) f.style.fontSize = --size + 'px';
+    };
+    document.fonts.ready.then(fit);
+  </script>
+</body>
+</html>

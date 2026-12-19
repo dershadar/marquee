@@ -1,0 +1,24 @@
+node_modules/
+dist/
+original-build/
+
+# Android build output (the android/ project itself is tracked)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/assets/public/
+*.keystore
+*.jks
+android/keystore.properties
+
+# Older builds wrote a provider link here; never commit
+web/js/native/source.js
+
+# The Windows Marquee.exe every build ships (see build/after-sign.cjs); 180 MB, kept out of git
+build/pinned/
+
+# Local paths on the build PC (sourceFile, see scripts/release.cjs); never commit
+local.json
+# The download site lives in its own private repo
+site/

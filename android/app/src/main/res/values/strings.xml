@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Marquee</string>
+    <string name="title_activity_main">Marquee</string>
+    <string name="package_name">com.marquee.tv</string>
+    <string name="custom_url_scheme">com.marquee.tv</string>
+</resources>

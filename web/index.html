@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Marquee</title>
+<meta name="theme-color" content="#0b0a0c">
+<link rel="stylesheet" href="vendor/fonts.css">
+<link rel="stylesheet" href="css/marquee.css">
+<script src="vendor/hls.min.js" defer></script>
+<script src="vendor/mpegts.min.js" defer></script>
+<script src="js/native/shim.js"></script>
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<div class="app" id="app">
+  <nav class="rail" id="rail" aria-label="Main">
+    <a class="rail-logo" href="#home" aria-label="Marquee home">
+      <span class="bulbs" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+    </a>
+    <div class="rail-items" id="railItems"></div>
+    <button class="rail-profile" id="railProfile" aria-label="Profile and settings">T</button>
+  </nav>
+  <main class="main" id="main" tabindex="-1">
+    <div id="view" class="view"></div>
+  </main>
+</div>
+
+<!-- Player -->
+<div class="player" id="player" hidden>
+  <video id="video" playsinline></video>
+  <div class="p-scrim"></div>
+  <div class="p-top">
+    <button class="pbtn round" id="pBack" aria-label="Close player" title="Back (Esc)"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div class="p-logo" id="pLogo"></div>
+    <div class="p-info">
+      <div class="p-title-row"><h2 id="pTitle"></h2><span class="live-pill" id="pLive" hidden>LIVE</span><span class="pill" id="pCatchup" hidden>CATCH-UP</span></div>
+      <p id="pSub"></p>
+    </div>
+    <div class="p-actions">
+      <button class="pbtn round" id="pFav" aria-label="Favorite" title="Favorite"></button>
+      <button class="pbtn round" id="pAdd" aria-label="Add to list" title="Add to list"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="pbtn round" id="pMulti" aria-label="Open multiview" title="Multiview"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="7" rx="1"/><rect x="13" y="4" width="8" height="7" rx="1"/><rect x="3" y="13" width="8" height="7" rx="1"/><rect x="13" y="13" width="8" height="7" rx="1"/></svg></button>
+      <button class="pbtn round" id="pInfo" aria-label="What's on" title="What's on (I)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></button>
+    </div>
+  </div>
+  <div class="p-banner" id="pBanner" hidden></div>
+  <button class="p-skip" id="pSkip" hidden>Skip intro <span aria-hidden="true">›</span></button>
+  <div class="p-upnext" id="pUpNext" hidden></div>
+  <div class="p-chlist" id="pChList" hidden></div>
+  <div class="p-about" id="pAbout" hidden></div>
+  <div class="p-stats" id="pStats" hidden></div>
+  <div class="p-numpad" id="pNum" hidden></div>
+  <div class="p-msg" id="pMsg" hidden></div>
+  <div class="p-bottom">
+    <div class="p-strip-head" id="pStripHead"><span>Channels</span><small>↑ ↓ to switch · type a number to jump</small></div>
+    <div class="p-strip" id="pStrip"></div>
+    <div class="p-timeline">
+      <span id="pTimeA" class="mono"></span>
+      <div class="p-bar" id="pBar"><div class="p-buf" id="pBuf"></div><div class="p-fill" id="pFill"></div><div class="p-knob" id="pKnob"></div></div>
+      <span id="pTimeB" class="mono"></span>
+    </div>
+    <div class="p-controls">
+      <button class="pbtn round" id="pRew" aria-label="Back 10 seconds" title="Back 10s (←)"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+      <button class="pbtn round big" id="pPlay" aria-label="Play or pause" title="Play/Pause (Space)"></button>
+      <button class="pbtn round" id="pFwd" aria-label="Forward 10 seconds" title="Forward 10s (→)"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+      <span class="pill" id="pState"></span>
+      <button class="live-btn" id="pGoLive" hidden><i></i>JUMP TO LIVE</button>
+      <button class="pbtn text" id="pLast" hidden title="Last channel (L)">↺ Last channel</button>
+      <button class="pbtn text" id="pNextEp" hidden>Next episode ›</button>
+      <div class="p-right">
+        <button class="pbtn text" id="pChans" hidden>Channels</button>
+        <button class="pbtn text" id="pAudio" hidden>Audio</button>
+        <button class="pbtn text" id="pSubs" hidden>Subtitles</button>
+        <button class="pbtn text" id="pSpeed">1×</button>
+        <button class="pbtn text" id="pSleep" title="Sleep timer">Sleep</button>
+        <button class="pbtn square" id="pVol" aria-label="Mute" title="Mute (M)"></button>
+        <button class="pbtn square" id="pPip" aria-label="Picture in picture" title="Picture in picture (P)"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1"/></svg></button>
+        <button class="pbtn square" id="pFull" aria-label="Fullscreen" title="Fullscreen (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Multiview -->
+<div class="multiview" id="multiview" hidden>
+  <div class="mv-top">
+    <h2>Multiview</h2>
+    <span class="muted">Click a screen to hear it · double-click to watch full screen</span>
+    <div class="mv-layouts" role="group" aria-label="Layout">
+      <button data-mv-layout="2">2</button><button data-mv-layout="4">4</button>
+    </div>
+    <button class="pbtn round" id="mvClose" aria-label="Close multiview"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="mv-grid" id="mvGrid"></div>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toastRoot" class="toasts" aria-live="polite"></div>
+<input type="file" id="fileInput" accept=".m3u,.m3u8,.txt" hidden>
+<input type="file" id="epgFileInput" accept=".xml,.gz" hidden>
+<input type="file" id="importInput" accept=".json" hidden>
+</body>
+</html>
