@@ -49,14 +49,30 @@ const openDb = () => (dbPromise ??= new Promise((res, rej) => {
   r.onsuccess = () => res(r.result);
   r.onerror = () => rej(r.error);
 }));
+/** The last save that failed, as { k, e, at }, or null. */
+export const saveError = () => { try { return JSON.parse(localStorage.getItem('mq.saveErr') || 'null'); } catch { return null; } };
 export const idb = {
   async get(k) {
     try { const db = await openDb(); return await new Promise((res, rej) => { const r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
     catch { return undefined; }
   },
+  /** Resolves true once saved. A failure (storage full, an old WebView) is remembered for Settings and resolves false. */
   async set(k, v) {
-    try { const db = await openDb(); await new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
-    catch (e) { console.warn('Saving to IndexedDB failed', e); }
+    try {
+      const db = await openDb();
+      await new Promise((res, rej) => {
+        // strict: written to disk before it counts as saved, so an app closed right after (low memory on TV boxes) keeps it.
+        const t = db.transaction('kv', 'readwrite', { durability: 'strict' });
+        t.objectStore('kv').put(v, k);
+        t.oncomplete = res; t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('Saving was cancelled'));
+      });
+      if (saveError()?.k === k) localStorage.removeItem('mq.saveErr');
+      return true;
+    } catch (e) {
+      console.warn('Saving to IndexedDB failed', e);
+      try { localStorage.setItem('mq.saveErr', JSON.stringify({ k, e: [e?.name, e?.message].filter(Boolean).join(': ') || String(e), at: Date.now() })); } catch { /* full too */ }
+      return false;
+    }
   },
   async del(k) {
     try { const db = await openDb(); await new Promise((res) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = res; t.onerror = res; }); }

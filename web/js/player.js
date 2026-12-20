@@ -38,9 +38,12 @@ export class Engine {
     if (!mode) { this.onFatal?.(); return; }
     this.mode = mode;
     const v = this.v, src = proxify(this.url), fail = () => this.next();
+    // Android phones and TV boxes keep less video in memory: two and a half minutes of 1080p held there (with the
+    // rest of the app) got the app closed on TV boxes after 5 to 10 minutes of watching.
+    const lean = window.MQ_NATIVE === 'android' || (navigator.deviceMemory || 8) <= 2;
     if (mode === 'hls') {
       const h = this.hls = new Hls({
-        enableWorker: true, backBufferLength: 120, maxBufferLength: 40, liveDurationInfinity: true,
+        enableWorker: true, backBufferLength: lean ? 30 : 120, maxBufferLength: lean ? 30 : 40, maxBufferSize: (lean ? 30 : 60) * 1e6, liveDurationInfinity: true,
         // Provider CDNs drop requests now and then: retry pieces generously before treating it as an error.
         fragLoadPolicy: { default: { maxTimeToFirstByteMs: 12000, maxLoadTimeMs: 120000, timeoutRetry: { maxNumRetry: 4, retryDelayMs: 0, maxRetryDelayMs: 0 }, errorRetry: { maxNumRetry: 8, retryDelayMs: 500, maxRetryDelayMs: 4000 } } },
         playlistLoadPolicy: { default: { maxTimeToFirstByteMs: 12000, maxLoadTimeMs: 30000, timeoutRetry: { maxNumRetry: 3, retryDelayMs: 0, maxRetryDelayMs: 0 }, errorRetry: { maxNumRetry: 5, retryDelayMs: 700, maxRetryDelayMs: 4000 } } },
@@ -66,6 +69,7 @@ export class Engine {
       h.loadSource(src); h.attachMedia(v);
     } else if (mode === 'mpegts') {
       this.ts = mpegts.createPlayer({ type: 'mpegts', isLive: this.live, url: src }, { enableWorker: true, liveBufferLatencyChasing: false, lazyLoad: !this.live, autoCleanupSourceBuffer: true,
+        ...(lean ? { autoCleanupMaxBackwardDuration: 30, autoCleanupMinBackwardDuration: 15 } : {}),
         // Live TV: hand video to the player as it arrives instead of first collecting a few hundred KB.
         enableStashBuffer: !this.live });
       this.ts.on(mpegts.Events.ERROR, fail);

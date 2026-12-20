@@ -273,7 +273,7 @@ export async function loadCatalog(src, { force = false, allowStale = false, step
   // Event channels are renamed per game, so section-list providers are refreshed every 30 minutes.
   const ttl = src.urls?.length || expandLinks(src.url || '') ? 30 * 60e3 : 12 * 3600e3;
   if (!force && cached?.sig === sig && (allowStale || Date.now() - cached.at < ttl)) {
-    index(cached.d); C.account = cached.account; C.loadedAt = cached.at; await mergeSavedShows(src); addEventListings();
+    index(cached.d); C.account = cached.account; C.loadedAt = cached.at; C.fromSaved = true; await mergeSavedShows(src); addEventListings();
     return { fromCache: true, stale: Date.now() - cached.at >= ttl };
   }
   let d;
@@ -292,7 +292,7 @@ export async function loadCatalog(src, { force = false, allowStale = false, step
     // Keep what the last copy had, so nothing drops out in between.
     if (!force && cached?.sig === sig && showsListOf(src)) addShows(d, { shows: cached.d.shows, cats: cached.d.cats });
   }
-  index(d); C.loadedAt = Date.now();
+  index(d); C.loadedAt = Date.now(); C.fromSaved = false;
   addEventListings();
   await idb.set('catalog', { sig, at: C.loadedAt, d, account: C.account });
   await mergeSavedShows(src);
