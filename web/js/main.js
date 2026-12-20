@@ -1,7 +1,7 @@
 // App entry: boot, routing, the side rail, and all click/keyboard/form handling.
 import { $, $$, esc, icon, toast, busy, idb, debounce, fmtTime, store, norm } from './util.js';
 import { configureNet, checkProxy } from './net.js';
-import { C, loadCatalog, loadGuide, applyGuide, addEventListings, visible, isSportsItem, nowNext, catFlags, expandLinks } from './catalog.js';
+import { C, loadCatalog, loadMoreShows, loadGuide, applyGuide, addEventListings, visible, isSportsItem, nowNext, catFlags, expandLinks } from './catalog.js';
 import * as U from './user.js';
 import { V, renderHome, renderMovies, renderShows, renderLive, renderLocal, renderGuide, renderSportsLive, renderSportsVod, renderMyList, renderSearch, refreshPreview, liveList, guideChannels } from './views.js';
 import { D, S, renderDetail, renderWelcome, renderSetup, renderProfilePicker, renderSettings, programmeModal } from './pages.js';
@@ -81,6 +81,7 @@ async function connect(src, { force = false, tab = 'xtream' } = {}) {
     const last = !asked && U.settings.startLive && route().name === 'home' && C.byId.get(U.data.lastChannel);
     if (last && visible(last)) openPlayer(last, { list: zapList(last) });
     guideInBackground(false);
+    moreShowsInBackground();
     return true;
   } catch (e) {
     busy('');
@@ -88,6 +89,14 @@ async function connect(src, { force = false, tab = 'xtream' } = {}) {
     bare(true); renderWelcome(view, tab, e.message || String(e));
     return false;
   }
+}
+// TV shows past the provider's first page arrive later; the page in view is redrawn when they do.
+async function moreShowsInBackground() {
+  try {
+    if (!(await loadMoreShows())) return;
+    hydrate();
+    if (app.ready && !playerOpen() && !multiviewOpen() && !document.activeElement?.matches('input')) render({ keepScroll: true });
+  } catch { /* tried again at the next refresh */ }
 }
 async function guideInBackground(force = false) {
   const src = U.settings.source; if (!src) return;
@@ -520,7 +529,7 @@ async function refreshLibrary() {
   if (!app.ready || refreshing || !src || src.type === 'demo' || src.file) return;
   if (playerOpen() || multiviewOpen()) { setTimeout(refreshLibrary, 60e3); return; }
   refreshing = true;
-  try { await loadCatalog(src, {}); hydrate(); if (!document.activeElement?.matches('input')) render({ keepScroll: true }); }
+  try { await loadCatalog(src, {}); hydrate(); if (!document.activeElement?.matches('input')) render({ keepScroll: true }); moreShowsInBackground(); }
   catch { /* the saved library stays; try again next time */ }
   finally { refreshing = false; }
 }

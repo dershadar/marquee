@@ -154,12 +154,13 @@ function renderLibrary(v, kind) {
   const isMovie = kind === 'movie', key = isMovie ? 'movies' : 'shows', tk = isMovie ? 'movie' : 'tv';
   const st = V[key];
   const od = onDemand();
-  const mode = od ? (st.mode || 'featured') : 'provider';
   const providerCount = (isMovie ? C.movies : C.shows).filter((x) => visible(x) && !C.cats.get(x.cat)?.sportsVod).length;
-  const modeChips = od ? chips([{ value: 'featured', label: 'Featured' }, ...GENRES[tk].map(([id, n]) => ({ value: 'g:' + id, label: n })), ...(providerCount ? [{ value: 'provider', label: 'From your provider', n: providerCount }] : [])], mode, `data-mode-${key}`) : '';
+  // The provider's own titles come first, like other IPTV apps; TMDB's Featured and genre rows are a tap away.
+  const mode = od ? (st.mode || (providerCount ? 'provider' : 'featured')) : 'provider';
+  const modeChips = od ? chips([...(providerCount ? [{ value: 'provider', label: 'From your provider', n: providerCount }] : []), { value: 'featured', label: 'Featured' }, ...GENRES[tk].map(([id, n]) => ({ value: 'g:' + id, label: n }))], mode, `data-mode-${key}`) : '';
   const searching = od && st.q.trim().length > 1;
   const sortSel = mode === 'provider' ? sortSelect(key + 'Sort', st.sort) : mode.startsWith('g:') ? `<label class="sr" for="${key}GSort">Sort</label><select class="select" id="${key}GSort" data-gsort="${key}">${[['popularity.desc', 'Popular'], ['vote_average.desc', 'Top rated'], [isMovie ? 'primary_release_date.desc' : 'first_air_date.desc', 'Newest']].map(([val, l]) => `<option value="${val}"${(st.gsort || 'popularity.desc') === val ? ' selected' : ''}>${l}</option>`).join('')}</select>` : '';
-  const head = pageHead(isMovie ? 'Movies' : 'TV Shows', od ? (isMovie ? 'Every movie, ready to play' : 'Every series, every season') : plural(providerCount, isMovie ? 'title' : 'show'),
+  const head = pageHead(isMovie ? 'Movies' : 'TV Shows', od && mode !== 'provider' ? (isMovie ? 'Every movie, ready to play' : 'Every series, every season') : plural(providerCount, isMovie ? 'title' : 'show'),
     `<input class="input search-input" type="search" placeholder="${od ? `Search all ${isMovie ? 'movies' : 'TV shows'}` : `Filter ${isMovie ? 'movies' : 'shows'}`}" value="${esc(st.q)}" data-filter="${key}" aria-label="Search">${sortSel}`);
   if (searching) {
     draw(v, `<div class="page">${head}${modeChips}<div class="grid" id="grid">${skeleton(14)}</div></div>`);
