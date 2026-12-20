@@ -337,6 +337,7 @@ async function act(a, t, e) {
     case 'reset-no': return render({ keepScroll: true });
     case 'tv-size': return window.MQ_SET_TV_SIZE?.(d.size);
     case 'exit': return exitApp();
+    case 'check-update': return import('./native/update.js').then((m) => m.checkNow());
     case 'ask-exit': return askExit();
     case 'voice': return listen();
     case 'reset-yes': { try { Object.keys(localStorage).filter((k) => k.startsWith('mq.')).forEach((k) => localStorage.removeItem(k)); } catch { /* ignore */ } await idb.del('catalog'); await idb.del('guide'); await idb.del('m3uText'); location.hash = ''; location.reload(); return; }
