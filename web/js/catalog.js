@@ -198,6 +198,9 @@ export function parseM3U(text) {
   return out;
 }
 
+/** False for web pages and other markup a provider sends instead of a playlist. */
+export const isPlaylist = (text) => { const t = text.replace(/^\uFEFF/, '').trimStart(); return !!t && t[0] !== '<'; };
+
 /* ---------- Load & index ---------- */
 function index(d) {
   C.movies = d.movies; C.shows = d.shows;
@@ -257,7 +260,7 @@ function mergeVariants(list) {
 export const variants = (ch) => [ch, ...(ch.alts || []).map((id) => C.byId.get(id)).filter(Boolean)];
 
 // Bump CATALOG_VERSION whenever parsing changes so browsers drop libraries built by older versions.
-const CATALOG_VERSION = 4;
+const CATALOG_VERSION = 5;   // 5: libraries saved from a web page instead of a playlist are reloaded
 export const sourceSig = (s) => s ? hash(JSON.stringify([CATALOG_VERSION, s.type, s.server, s.username, s.url, s.urls || expandLinks(s.url || '')])) : '';
 
 /** allowStale: open with the saved library even if it is due a refresh (the caller then refreshes it in the background). */
@@ -278,8 +281,11 @@ export async function loadCatalog(src, { force = false, allowStale = false, step
   else {
     const urls = src.urls?.length ? src.urls : (expandLinks(src.url || '') || [src.url]);
     step(urls.length > 1 ? `Downloading ${urls.length} lists (live TV, movies, shows)…` : 'Downloading playlist…', 'Large libraries can take a minute the first time');
-    const text = src.text ?? (await Promise.all(urls.map((u) => fetchText(u).catch((e) => (urls.length > 1 ? '' : Promise.reject(e)))))).join('\n');
-    d = parseM3U(text);
+    const texts = src.text != null ? [src.text] : await Promise.all(urls.map((u) => fetchText(u).catch((e) => (urls.length > 1 ? '' : Promise.reject(e)))));
+    // A provider that has moved or dropped the list often answers with a web page. Its lines would be read as streams.
+    const lists = texts.filter(isPlaylist);
+    if (!lists.length) throw new NetError(texts.some((t) => t.trim()) ? 'That link did not return a playlist (the provider sent a web page). Check it in VLC, or get the current M3U link from your provider.' : 'The playlist was empty.');
+    d = parseM3U(lists.join('\n'));
     if (!d.live.length && !d.movies.length && !d.shows.length) throw new NetError('No channels or videos were found in that playlist.');
   }
   index(d); C.loadedAt = Date.now();
