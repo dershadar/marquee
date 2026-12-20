@@ -14,7 +14,7 @@ const title = (s) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 let cache = { n: -1, list: [] };
 export function stations() {
   if (cache.n === C.live.length) return cache.list;
-  const list = [];
+  const list = [], seen = new Map();
   for (const ch of C.live) {
     const raw = (ch.raw || ch.name).replace(/^\s*\([^)]*\)\s*/, '').trim();
     const isLocalCat = /local/i.test(catName(ch.cat));
@@ -38,7 +38,14 @@ export function stations() {
     } else continue;
     if (!isLocalCat && !state) continue;
     const network = (NETWORKS.find(([, re]) => re.test(net)) || NETWORKS.find(([n]) => new RegExp(`\\b${n}\\b`, 'i').test(raw)) || ['Other'])[0];
-    list.push({ ch, network, call, city: city.replace(/\s+/g, ' ').trim(), state, market: city && state ? `${city.replace(/\s+/g, ' ').trim()}, ${state}` : '' });
+    const c = city.replace(/\s+/g, ' ').trim();
+    const st = { ch, network, call, city: c, state, market: c && state ? `${c}, ${state}` : '', local: isLocalCat };
+    // Providers often list a station twice, e.g. in "Entertainment" and again in "US Local", with the same name
+    // and stream. Keep one per call sign and city, preferring the copy in a local category.
+    const key = `${call}|${st.market || ch.epgId || raw}`;
+    const i = seen.get(key);
+    if (i === undefined) { seen.set(key, list.length); list.push(st); }
+    else if (st.local && !list[i].local) list[i] = st;
   }
   cache = { n: C.live.length, list };
   return list;

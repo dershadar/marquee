@@ -197,6 +197,23 @@ function pickChannel(cb) {
 }
 
 /* ---------- Clicks ---------- */
+/** Applies a filter picked in a dropdown (see chips() in components.js). Returns true when d named one. */
+async function setFilter(d) {
+  if (d.setMovies !== undefined) { V.movies.cat = d.setMovies; render(); return true; }
+  if (d.modeMovies !== undefined) { V.movies.mode = d.modeMovies; render(); return true; }
+  if (d.modeShows !== undefined) { V.shows.mode = d.modeShows; render(); return true; }
+  if (d.setShows !== undefined) { V.shows.cat = d.setShows; render(); return true; }
+  if (d.setLive !== undefined) { V.live.cat = d.setLive; render(); return true; }
+  if (d.setSlive !== undefined) { V.sportsLive.cat = d.setSlive; render({ keepScroll: true }); return true; }
+  if (d.setSwhen !== undefined) { V.sportsLive.when = d.setSwhen; render({ keepScroll: true }); return true; }
+  if (d.setSsport !== undefined) { V.sportsLive.sport = d.setSsport; V.sportsLive.league = 'all'; render({ keepScroll: true }); return true; }
+  if (d.setSleague !== undefined) { V.sportsLive.league = d.setSleague; render({ keepScroll: true }); return true; }
+  if (d.setSvod !== undefined) { V.sportsVod.cat = d.setSvod; render({ keepScroll: true }); return true; }
+  if (d.setSvg !== undefined) { V.sportsVod.g = d.setSvg; if (d.setSvg === 'all') V.sportsVod.q = ''; render({ keepScroll: true }); return true; }
+  if (d.setGday !== undefined) { V.guide.day = +d.setGday; V.guide.offset = 0; V.guide.sel = null; await guideWindow(); render({ keepScroll: true }); return true; }
+  if (d.setGcat !== undefined) { V.guide.cat = d.setGcat; V.guide.limit = 0; render({ keepScroll: true }); return true; }
+  return false;
+}
 document.addEventListener('click', async (e) => {
   const t = e.target.closest('button, a, [data-play], [data-open]');
   if (!t || t.closest('#player') || t.closest('#multiview .mv-grid')) return;
@@ -257,25 +274,13 @@ document.addEventListener('click', async (e) => {
     return openPlayer({ type: 'catchup', ch, prog: p }, {});
   }
   if (d.go) { location.hash = d.go; return; }
-  if (d.setMovies !== undefined) { V.movies.cat = d.setMovies; return render(); }
-  if (d.modeMovies !== undefined) { V.movies.mode = d.modeMovies; return render(); }
-  if (d.modeShows !== undefined) { V.shows.mode = d.modeShows; return render(); }
-  if (d.setShows !== undefined) { V.shows.cat = d.setShows; return render(); }
-  if (d.setLive !== undefined) { V.live.cat = d.setLive; return render(); }
-  if (d.setSlive !== undefined) { V.sportsLive.cat = d.setSlive; return render({ keepScroll: true }); }
-  if (d.setSwhen !== undefined) { V.sportsLive.when = d.setSwhen; return render({ keepScroll: true }); }
-  if (d.setSsport !== undefined) { V.sportsLive.sport = d.setSsport; V.sportsLive.league = 'all'; return render({ keepScroll: true }); }
-  if (d.setSleague !== undefined) { V.sportsLive.league = d.setSleague; return render({ keepScroll: true }); }
+  if (d.cityteam !== undefined) { V.sportsLive.team = V.sportsLive.team === d.cityteam ? '' : d.cityteam; return render({ keepScroll: true }); }
   if (d.gmore) {
     e.stopPropagation();
     const g = findGamesAll().find((x) => x.key === d.gmore); if (!g) return;
     return openMenu(t, [{ title: 'Watch on' }, ...g.channels.map((c) => ({ label: c.name, onSelect: () => openPlayer(c, { list: g.channels }) }))]);
   }
-  if (d.setSvod !== undefined) { V.sportsVod.cat = d.setSvod; return render({ keepScroll: true }); }
-  if (d.setSvg !== undefined) { V.sportsVod.g = d.setSvg; if (d.setSvg === 'all') V.sportsVod.q = ''; return render({ keepScroll: true }); }
   if (d.svodTeam !== undefined) { V.sportsVod.q = V.sportsVod.q.toLowerCase() === d.svodTeam.toLowerCase() ? '' : d.svodTeam; return render({ keepScroll: true }); }
-  if (d.setGday !== undefined) { V.guide.day = +d.setGday; V.guide.offset = 0; V.guide.sel = null; await guideWindow(); return render({ keepScroll: true }); }
-  if (d.setGcat !== undefined) { V.guide.cat = d.setGcat; V.guide.limit = 0; return render({ keepScroll: true }); }
   if (d.gshift !== undefined) { V.guide.offset = +d.gshift === 0 ? 0 : V.guide.offset + +d.gshift; if (+d.gshift === 0) V.guide.day = 0; await guideWindow(); return render({ keepScroll: true }); }
   if (d.heroI !== undefined) { V.heroI = +d.heroI; heroTimer(); return render({ keepScroll: true }); }
   if (d.profile) { U.switchProfile(d.profile); app.picked = true; store.set('mq.picked', 1); V.guide.sel = null; toast(`Switched to ${U.currentProfile().name}`); if (!app.ready) return connect(U.settings.source); location.hash = '#home'; return render(); }
@@ -446,6 +451,8 @@ document.addEventListener('change', async (e) => {
     if (t.dataset.setting === 'mergeChannels') { await loadCatalog(U.settings.source, { allowStale: true }).catch(() => {}); render({ keepScroll: true }); }
     return;
   }
+  if (t.dataset.chip) { t.setAttribute(t.dataset.chip, t.value); if (await setFilter({ ...t.dataset })) return; }
+  if (t.matches('[data-home-city]')) { U.data.homeCity = t.value; V.sportsLive.team = ''; U.saveData(); toast(t.value ? `Home city set to ${t.value}` : 'Home city cleared'); return render(); }
   if (t.matches('[data-gsort]')) { V[t.dataset.gsort].gsort = t.value; return render(); }
   if (t.matches('[data-sort]')) { const k = t.id.replace('Sort', ''); V[k].sort = t.value; return render(); }
   if (t.matches('[data-local-state]')) { V.local.state = t.value; const first = markets().find((m) => m.state === t.value); if (first) { U.data.localMarket = first.market; U.saveData(); } return render(); }

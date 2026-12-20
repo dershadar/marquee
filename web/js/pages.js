@@ -12,6 +12,8 @@ import { G } from './guidesrv.js';
 import { onDemand, toItem, remember } from './library.js';
 import { detailAvail } from './avail.js';
 import { APP_VERSION } from './native/version.js';
+import { cities, homeCity, cityTeams } from './hometeams.js';
+import { T, loadTeams } from './teams.js';
 
 export const D = { id: null, season: null, info: null };
 const acctUser = (src) => { const m = (src?.urls?.[0] || src?.url || '').match(/\/api\/list\/([^/]+)\//); return m ? decodeURIComponent(m[1]) : ''; };
@@ -284,6 +286,16 @@ function storageLine() {
 }
 /* ---------- Settings ---------- */
 export const S = { catKind: 'live', catQ: '' };
+/** Settings → Sports: the home city (hometeams.js). Cities come from the ESPN team list, loaded on first view. */
+function homeCityPicker() {
+  if (!T.ready) loadTeams().then((x) => x.ready && dispatchEvent(new CustomEvent('mq:render')));
+  const c = homeCity(), list = cities();
+  const opts = [['', T.ready ? 'None' : 'Loading teams…'], ...list.map((x) => [x.city, x.city])];
+  if (c && !list.some((x) => x.city === c)) opts.push([c, c]);
+  const teams = c && T.ready ? cityTeams(c).map((x) => x.nick || x.name).join(', ') : '';
+  return `<div class="row"><label class="sr" for="sHomeCity">Home city</label><select class="select" id="sHomeCity" data-home-city>${opts.map(([v, l]) => `<option value="${esc(v)}"${v === c ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>${teams ? `<span class="muted">${esc(teams)}</span>` : ''}</div>`;
+}
+
 export function renderSettings(v) {
   const src = settings.source || {};
   const ui = C.account?.user_info || {};
@@ -350,6 +362,11 @@ export function renderSettings(v) {
       <p>How big menus, rows and text look on this TV.</p>
       <div class="row"><div class="seg">${[['small', 'Smaller'], ['medium', 'Standard'], ['large', 'Larger']].map(([k, l]) => `<button data-act="tv-size" data-size="${k}" aria-pressed="${window.MQ_TV_SIZE === k}">${l}</button>`).join('')}</div></div>
     </section>` : ''}
+
+    <section class="panel"><h2>Sports</h2>
+      <p>Pick your home city. Sports Live then shows its teams' games first, in the colors of its best-known team.</p>
+      ${homeCityPicker()}
+    </section>
 
     <section class="panel"><h2>Playback</h2>
       <label class="row"><input type="checkbox" data-setting="preferHls"${settings.preferHls ? ' checked' : ''} style="accent-color:var(--accent);width:18px;height:18px"> Prefer HLS for live channels (smoother on shared hosting; allows pause and rewind)</label>

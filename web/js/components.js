@@ -159,7 +159,12 @@ export function chunked(container, items, render, size = 90) {
   if (i < items.length) io.observe(sentinel);
 }
 
-export const chips = (list, active, attr) => `<div class="chips" role="group">${list.map((c) => `<button class="chip" ${attr}="${esc(c.value)}" aria-pressed="${String(c.value) === String(active)}">${c.html || ''}${esc(c.label)}${c.n != null ? `<span class="n">${c.n.toLocaleString()}</span>` : ''}</button>`).join('')}</div>`;
+// Filter pickers: a dropdown (pills did not fit long lists such as movie categories). The <select> carries the
+// filter's data attribute (data-set-movies, data-mode-shows…) set to the chosen value; main.js reads it on change.
+export const chips = (list, active, attr, label = 'Filter') => {
+  const id = 'pk-' + attr.replace(/^data-/, '');
+  return `<div class="pick"><label class="sr" for="${id}">${esc(label)}</label><select class="select pick-select" id="${id}" data-chip="${attr}" ${attr}="${esc(active)}">${list.map((c) => `<option value="${esc(c.value)}"${String(c.value) === String(active) ? ' selected' : ''}>${esc(c.label)}${c.n != null ? ` (${c.n.toLocaleString()})` : ''}</option>`).join('')}</select></div>`;
+};
 
 export const emptyState = (title, body, actions = '') => `<div class="empty"><h2>${esc(title)}</h2><p style="margin:0;max-width:60ch">${body}</p>${actions ? `<div class="row">${actions}</div>` : ''}</div>`;
 
