@@ -1,7 +1,7 @@
 // App entry: boot, routing, the side rail, and all click/keyboard/form handling.
 import { $, $$, esc, icon, toast, busy, idb, debounce, fmtTime, store, norm } from './util.js';
 import { configureNet, checkProxy } from './net.js';
-import { C, loadCatalog, loadMoreShows, loadGuide, applyGuide, addEventListings, visible, isSportsItem, nowNext, catFlags, expandLinks } from './catalog.js';
+import { C, loadCatalog, loadMoreShows, showsListOf, loadGuide, applyGuide, addEventListings, visible, isSportsItem, nowNext, catFlags, expandLinks } from './catalog.js';
 import * as U from './user.js';
 import { V, renderHome, renderMovies, renderShows, renderLive, renderLocal, renderGuide, renderSportsLive, renderSportsVod, renderMyList, renderSearch, refreshPreview, liveList, guideChannels } from './views.js';
 import { D, S, renderDetail, renderWelcome, renderSetup, renderProfilePicker, renderSettings, programmeModal } from './pages.js';
@@ -91,12 +91,15 @@ async function connect(src, { force = false, tab = 'xtream' } = {}) {
   }
 }
 // TV shows past the provider's first page arrive later; the page in view is redrawn when they do.
-async function moreShowsInBackground() {
+async function moreShowsInBackground(force = false) {
+  const all = !!showsListOf(U.settings.source);
+  if (force) toast(all ? 'Refreshing the full list in the background…' : 'List refreshed');
   try {
-    if (!(await loadMoreShows())) return;
+    if (!(await loadMoreShows({ force }))) return;
+    if (force) toast(`List refreshed: ${C.shows.length.toLocaleString()} shows`);
     hydrate();
     if (app.ready && !playerOpen() && !multiviewOpen() && !document.activeElement?.matches('input')) render({ keepScroll: true });
-  } catch { /* tried again at the next refresh */ }
+  } catch { if (force) toast('The full list could not be loaded. Try Refresh List again later.'); }
 }
 async function guideInBackground(force = false) {
   const src = U.settings.source; if (!src) return;
@@ -298,7 +301,8 @@ async function act(a, t, e) {
     case 'pick-file': return $('#fileInput').click();
     case 'pick-epg': return $('#epgFileInput').click();
     case 'use-login': { const x = JSON.parse(d.x); U.settings.source = { type: 'xtream', ...x }; return renderWelcome(view, 'xtream'); }
-    case 'refresh': return connect(U.settings.source, { force: true });
+    // Refresh List: the whole library again, then every TV page in the background.
+    case 'refresh': { if (await connect(U.settings.source, { force: true })) moreShowsInBackground(true); return; }
     case 'reload-guide': return guideInBackground(true);
     case 'logout-all': {
       if (!confirm('Sign out every device, including this one?')) return;
