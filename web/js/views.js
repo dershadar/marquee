@@ -11,13 +11,14 @@ import { movieInfo } from './meta.js';
 import { onDemand, row, discover, searchAll, MOVIE_ROWS, TV_ROWS, streamBase } from './library.js';
 import { T, loadTeams, loadScores, matchup, matchupArt, eventArt, sportIcon, GROUP_LEAGUE, GROUP_SPORT } from './teams.js';
 import { srv, listBase } from './server.js';
+import { cities, homeCity, cityTeams, cityTheme, isCityGame } from './hometeams.js';
 
 export const V = {
   movies: { cat: 'all', sort: 'added', q: '', mode: '', gsort: 'popularity.desc' },
   shows: { cat: 'all', sort: 'added', q: '', mode: '', gsort: 'popularity.desc' },
   live: { cat: 'all', q: '' },
   guide: { cat: 'all', day: 0, offset: 0, sel: null },
-  sportsLive: { cat: 'all', q: '', when: 'live', sport: 'all', league: 'all' },
+  sportsLive: { cat: 'all', q: '', when: 'live', sport: 'all', league: 'all', team: '' },
   local: { state: '' },
   sportsVod: { cat: 'all', q: '', g: 'all' },
   search: { q: '' },
@@ -147,7 +148,7 @@ function providerGrid(v, kind, st, key, isMovie) {
   let list = pool.filter((x) => visible(x) && (st.cat === 'all' || x.cat === st.cat));
   if (st.q) { const n = norm(st.q); list = list.filter((x) => norm(x.title).includes(n)); }
   list = sortItems(list, st.sort);
-  return { list, html: `${chips([{ value: 'all', label: 'All', n: pool.filter(visible).length }, ...cats.map((c) => ({ value: c.key, label: c.name, n: c.count }))], st.cat, `data-set-${key}`)}
+  return { list, pick: chips([{ value: 'all', label: 'All', n: pool.filter(visible).length }, ...cats.map((c) => ({ value: c.key, label: c.name, n: c.count }))], st.cat, `data-set-${key}`, 'Category'), html: `
     ${list.length ? '<div class="grid" id="grid"></div>' : emptyState('Nothing here', st.q ? 'No titles match that filter.' : 'Your provider has no titles in this category.')}` };
 }
 function renderLibrary(v, kind) {
@@ -157,7 +158,7 @@ function renderLibrary(v, kind) {
   const providerCount = (isMovie ? C.movies : C.shows).filter((x) => visible(x) && !C.cats.get(x.cat)?.sportsVod).length;
   // The provider's own titles come first, like other IPTV apps; TMDB's Featured and genre rows are a tap away.
   const mode = od ? (st.mode || (providerCount ? 'provider' : 'featured')) : 'provider';
-  const modeChips = od ? chips([...(providerCount ? [{ value: 'provider', label: 'From your provider', n: providerCount }] : []), { value: 'featured', label: 'Featured' }, ...GENRES[tk].map(([id, n]) => ({ value: 'g:' + id, label: n }))], mode, `data-mode-${key}`) : '';
+  const modeChips = od ? chips([...(providerCount ? [{ value: 'provider', label: 'From your provider', n: providerCount }] : []), { value: 'featured', label: 'Featured' }, ...GENRES[tk].map(([id, n]) => ({ value: 'g:' + id, label: n }))], mode, `data-mode-${key}`, 'Show') : '';
   const searching = od && st.q.trim().length > 1;
   const sortSel = mode === 'provider' ? sortSelect(key + 'Sort', st.sort) : mode.startsWith('g:') ? `<label class="sr" for="${key}GSort">Sort</label><select class="select" id="${key}GSort" data-gsort="${key}">${[['popularity.desc', 'Popular'], ['vote_average.desc', 'Top rated'], [isMovie ? 'primary_release_date.desc' : 'first_air_date.desc', 'Newest']].map(([val, l]) => `<option value="${val}"${(st.gsort || 'popularity.desc') === val ? ' selected' : ''}>${l}</option>`).join('')}</select>` : '';
   const head = pageHead(isMovie ? 'Movies' : 'TV Shows', od && mode !== 'provider' ? (isMovie ? 'Every movie, ready to play' : 'Every series, every season') : plural(providerCount, isMovie ? 'title' : 'show'),
@@ -173,8 +174,8 @@ function renderLibrary(v, kind) {
     return;
   }
   if (mode === 'provider') {
-    const { list, html } = providerGrid(v, isMovie ? 'movie' : 'series', st, key, isMovie);
-    draw(v, `<div class="page">${head}${modeChips}${html}</div>`);
+    const { list, pick, html } = providerGrid(v, isMovie ? 'movie' : 'series', st, key, isMovie);
+    draw(v, `<div class="page">${head}<div class="pick-row">${modeChips}${pick}</div>${html}</div>`);
     if (list.length) chunked($('#grid'), list, (x) => tile(x));
     return;
   }
@@ -303,10 +304,10 @@ export function renderGuide(v) {
   draw(v, `<div class="page" style="gap:22px">
     ${previewHtml()}
     <div class="row">
-      ${chips(days, g.day, 'data-set-gday')}<span class="sep"></span>
+      ${chips(days, g.day, 'data-set-gday', 'Day')}<span class="sep"></span>
       <button class="btn small" data-gshift="-3" aria-label="Earlier">‹ Earlier</button><button class="btn small" data-gshift="0">Now</button><button class="btn small" data-gshift="3" aria-label="Later">Later ›</button>
     </div>
-    ${chips(groups, g.cat, 'data-set-gcat')}
+    ${chips(groups, g.cat, 'data-set-gcat', 'Channel group')}
     <div class="g-wrap" id="gWrap"><div class="g-grid">
       <div class="g-corner"><span class="muted" style="font-size:13px;font-weight:700">${fmtDay(start)}</span></div>
       <div class="g-times" style="width:${x(end)}px">${Array.from({ length: hours * 2 }, (_, i) => `<span>${fmtTime(start + i * 30 * 60e3)}</span>`).join('')}</div>
@@ -335,23 +336,36 @@ export function renderSportsLive(v) {
   const bySport = filterGames(byWhen, { sport: st.sport });
   const leagueCounts = new Map(); for (const g of bySport) if (g.league) leagueCounts.set(g.league, (leagueCounts.get(g.league) || 0) + 1);
   if (st.league !== 'all' && !leagueCounts.has(st.league)) st.league = 'all';
-  const games = filterGames(bySport, { league: st.league, q: st.q });
+  // Home city: its teams' games go first, in their own section, and the page takes the team's colors.
+  const city = homeCity(), teams = cityTeams(city), theme = teams.length ? cityTheme(teams) : null;
+  const allMine = teams.length ? all.filter((g) => isCityGame(g, teams) && g.e > Date.now()).sort((a, b) => (b.live - a.live) || a.s - b.s) : [];
+  const mineKeys = new Set(allMine.map((g) => g.key));
+  const pickedTeam = teams.find((t) => t.name === st.team);
+  const mine = pickedTeam ? allMine.filter((g) => isCityGame(g, [pickedTeam])) : allMine;
+  const games = filterGames(bySport, { league: st.league, q: st.q }).filter((g) => !mineKeys.has(g.key));
   const liveN = all.filter((g) => g.live).length;
+  const cityPick = `<label class="sr" for="homeCity">Home city</label><select class="select" id="homeCity" data-home-city>${[['', T.ready ? 'Home city: none' : 'Home city…'], ...cities().map((c) => [c.city, c.city])].map(([val, l]) => `<option value="${esc(val)}"${val === city ? ' selected' : ''}>${esc(l)}</option>`).join('')}${city && !cities().some((c) => c.city === city) ? `<option value="${esc(city)}" selected>${esc(city)}</option>` : ''}</select>`;
+  const band = teams.length ? `<section class="city-band">
+      <div class="city-head"><span class="eyebrow">Home city</span><h2>${esc(city)}</h2></div>
+      <div class="city-teams">${teams.map((t) => `<button class="city-team${st.team === t.name ? ' on' : ''}" data-cityteam="${esc(t.name)}" aria-pressed="${st.team === t.name}" title="${esc(t.name)} · ${esc(t.league)}">${t.logo ? `<img src="${esc(imgSrc(t.logo))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<span>${esc(t.nick || t.name)}</span><small>${esc(t.league)}</small></button>`).join('')}</div>
+      ${mine.length ? `<div class="games">${mine.slice(0, 12).map(gameCard).join('')}</div>` : `<p class="muted" style="margin:0">No ${esc(pickedTeam ? pickedTeam.name : city)} games in the guide right now. They show up here as soon as the guide lists one.</p>`}
+    </section>` : '';
   const whens = [['live', 'Live now'], ['soon', 'Next 3 hours'], ['today', 'Today'], ['tomorrow', 'Tomorrow'], ['upcoming', 'Everything upcoming']];
   const pool = C.live.filter((c) => visible(c) && isSportsItem(c) && (st.cat === 'all' || c.cat === st.cat));
-  draw(v, `<div class="page">
-    ${pageHead('Sports Live', `${liveN} live now · ${all.length} games in the guide`, `<button class="btn small" data-act="multiview-games">${icon('grid4')}Watch 4 live games</button>`)}
+  draw(v, `<div class="page${theme ? ' city-theme' : ''}"${theme ? ` style="--city-base:${esc(theme.base)};--city-accent:${esc(theme.accent)}"` : ''}>
+    ${pageHead('Sports Live', `${liveN} live now · ${all.length} games in the guide`, `${cityPick}<button class="btn small" data-act="multiview-games">${icon('grid4')}Watch 4 live games</button>`)}
+    ${band}
     <div class="filters">
-      <div class="filter-row"><span class="label">When</span>${chips(whens.map(([value, label]) => ({ value, label, n: filterGames(all, { when: value }).length })), st.when, 'data-set-swhen')}</div>
-      <div class="filter-row"><span class="label">Sport</span>${chips([{ value: 'all', label: 'All sports', n: byWhen.length }, ...sportList.map(([s, n]) => ({ value: s, label: s, n, html: sportIcon(s) }))], st.sport, 'data-set-ssport')}</div>
-      ${leagueCounts.size ? `<div class="filter-row"><span class="label">League</span>${chips([{ value: 'all', label: 'All leagues' }, ...[...leagueCounts.entries()].sort((a, b) => b[1] - a[1]).map(([l, n]) => ({ value: l, label: l, n }))], st.league, 'data-set-sleague')}</div>` : ''}
+      <div class="filter-row"><span class="label">When</span>${chips(whens.map(([value, label]) => ({ value, label, n: filterGames(all, { when: value }).length })), st.when, 'data-set-swhen', 'When')}</div>
+      <div class="filter-row"><span class="label">Sport</span>${chips([{ value: 'all', label: 'All sports', n: byWhen.length }, ...sportList.map(([s, n]) => ({ value: s, label: s, n, html: sportIcon(s) }))], st.sport, 'data-set-ssport', 'Sport')}</div>
+      ${leagueCounts.size ? `<div class="filter-row"><span class="label">League</span>${chips([{ value: 'all', label: 'All leagues' }, ...[...leagueCounts.entries()].sort((a, b) => b[1] - a[1]).map(([l, n]) => ({ value: l, label: l, n }))], st.league, 'data-set-sleague', 'League')}</div>` : ''}
       <div class="filter-row"><span class="label">Search</span><input class="input search-input" type="search" placeholder="Team, title, league or channel, e.g. Browns, Lakers, UFC" value="${esc(st.q)}" data-filter="slive" aria-label="Search games" style="width:min(520px,100%)"></div>
     </div>
     ${games.length ? `<div class="games">${games.slice(0, 120).map(gameCard).join('')}</div>`
       : emptyState(all.length ? 'No games match' : 'No games found yet', all.length ? 'Try a different time, sport or search.' : (C.epg.size ? 'Your guide has no games in this window.' : 'The TV guide is still loading. Games appear here as soon as it is ready.'))}
     ${games.length > 120 ? `<p class="muted">Showing the first 120 of ${games.length} games. Narrow it down with the filters.</p>` : ''}
     <section class="shelf"><div class="shelf-head"><h2>Sports channels</h2><span class="count">${pool.length}</span></div>
-      ${chips([{ value: 'all', label: 'All' }, ...sportsCats('live').map((c) => ({ value: c.key, label: c.name, n: c.count }))], st.cat, 'data-set-slive')}
+      ${chips([{ value: 'all', label: 'All' }, ...sportsCats('live').map((c) => ({ value: c.key, label: c.name, n: c.count }))], st.cat, 'data-set-slive', 'Channel category')}
       <div class="chan-list" id="chanList"></div></section>
   </div>`);
   if (pool.length) chunked($('#chanList'), pool, chanRow, 60);
@@ -470,7 +484,7 @@ export function renderSportsVod(v) {
         ${pageHead('Sports on Demand', `${RV.count.toLocaleString()} replays · search any team`)}
         <div class="filters">
           <div class="filter-row"><span class="label">Search</span><input class="input search-input" type="search" placeholder="Any team, league or matchup: Steelers, Lakers, Real Madrid, UFC" value="${esc(st.q)}" data-filter="svod" aria-label="Search replays" style="width:min(560px,100%)"></div>
-          <div class="filter-row"><span class="label">League</span>${chips([{ value: 'all', label: 'All', n: RV.count }, ...RV.groups.map(([g, n]) => ({ value: g, label: g, n, html: sportIcon(GROUP_SPORT[g] || '') }))], st.g, 'data-set-svg')}</div>
+          <div class="filter-row"><span class="label">League</span>${chips([{ value: 'all', label: 'All', n: RV.count }, ...RV.groups.map(([g, n]) => ({ value: g, label: g, n, html: sportIcon(GROUP_SPORT[g] || '') }))], st.g, 'data-set-svg', 'League')}</div>
           ${teams.length && teams.length <= 140 ? `<div class="filter-row"><span class="label">Teams</span><div class="team-pick">${teams.map((t) => `<button class="team-btn${st.q.toLowerCase() === (t.nick || t.short).toLowerCase() ? ' on' : ''}" data-svod-team="${esc(t.nick || t.short)}" title="${esc(t.name)}"><span class="tlogo"><span class="tbadge" style="--tc:${esc(t.color || '#333')}">${esc(t.abbr)}</span>${t.logo ? `<img src="${esc(imgSrc(t.logo))}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span><span>${esc(t.short || t.nick)}</span></button>`).join('')}</div></div>` : ''}
         </div>
         <p class="muted" id="svodCount" style="margin:0 0 12px"></p>
@@ -490,7 +504,7 @@ export function renderSportsVod(v) {
   draw(v, `<div class="page">
     ${pageHead('Sports on Demand', plural(list.length, 'replay'))}
     <div class="filter-row" style="margin-bottom:12px"><input class="input search-input" type="search" placeholder="Search a team or league" value="${esc(st.q)}" data-filter="svodlocal" aria-label="Search replays" style="width:min(520px,100%)"></div>
-    ${chips([{ value: 'all', label: 'All' }, ...cats.map((c) => ({ value: c.key, label: c.name, n: c.count }))], st.cat, 'data-set-svod')}
+    ${chips([{ value: 'all', label: 'All' }, ...cats.map((c) => ({ value: c.key, label: c.name, n: c.count }))], st.cat, 'data-set-svod', 'Category')}
     <div class="grid" id="grid"></div>
   </div>`);
   chunked($('#grid'), list, (x) => tile(x));
