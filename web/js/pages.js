@@ -3,7 +3,7 @@ import { draw } from './morph.js';
 import { $, esc, icon, solid, fmtTime, fmtDay, fmtDur, fmtDate, plural, saveError, toast } from './util.js';
 import { imgSrc, net } from './net.js';
 import { C, catName, catFlags, nowNext, canCatchup, sniffXtream, expandLinks } from './catalog.js';
-import { settings, data, isFav, inAnyList, progress, pct, hasReminder, getProfiles, currentProfile, pinSet, isUnlocked } from './user.js';
+import { settings, data, isFav, inAnyList, progress, pct, hasReminder, getProfiles, currentProfile, pinSet, isUnlocked, saveData } from './user.js';
 import { art, shelf, emptyState } from './components.js';
 import { movieInfo, showInfo, similar } from './meta.js';
 import { modal, closeModal } from './ui.js';
@@ -13,6 +13,7 @@ import { onDemand, toItem, remember } from './library.js';
 import { detailAvail } from './avail.js';
 import { APP_VERSION } from './native/version.js';
 import { hubMarket, hubTeams, autoTeams, allTeams, homeOf, teamKey, hubColorsFrom, saveHub } from './hometeams.js';
+import { markets } from './locals.js';
 import { T, loadTeams } from './teams.js';
 
 export const D = { id: null, season: null, info: null };
@@ -285,14 +286,21 @@ function storageLine() {
   return `<div class="stats"><span>Saved on this device ${saved}</span>${storeInfo?.quota ? `<span>Space for the app <b>${mb(Math.max(0, storeInfo.quota - (storeInfo.usage || 0)))}</b></span>` : ''}${engine ? `<span>WebView <b>Chrome ${engine}</b></span>` : ''}${navigator.deviceMemory ? `<span>Memory <b>${navigator.deviceMemory} GB</b></span>` : ''}</div>`;
 }
 /* ---------- Settings ---------- */
-export const S = { catKind: 'live', catQ: '' };
+export const S = { catKind: 'live', catQ: '', tab: 'account' };
+// Settings is split into tabs, one group of panels at a time, so the page stays short and scrolls one way only.
+const SET_TABS = [['account', 'Provider'], ['people', 'Profiles & PIN'], ['categories', 'Categories'], ['viewing', 'Viewing'], ['app', 'App']];
 /**
- * Local → Edit teams: tick the teams to show for this market, add any other team, and pick whose colors the page
- * takes. Saved per market and profile (data.hub); "Use automatic picks" goes back to the city-and-state choice.
+ * Local → Edit settings: the city (state, city, or find it by name), then the teams to show for it: tick them, add
+ * any other team, and pick whose colors the page takes. Teams are saved per market and profile (data.hub);
+ * "Use automatic picks" goes back to the city-and-state choice. A new city applies at once and the window
+ * redraws with that city's teams.
  */
-export function hubEditor() {
+export function hubEditor(state) {
   const m = hubMarket();
-  if (!m || !T.ready) return;
+  if (!m) return;
+  if (!T.ready) { loadTeams().then((t) => t.ready && hubEditor(state)); return; }
+  const ms = markets(), st = state || m.state;
+  const states = [...new Set(ms.map((x) => x.state))].sort(), inState = ms.filter((x) => x.state === st);
   const current = hubTeams(m), auto = autoTeams(m);
   const pool = [...current];
   for (const t of [...auto, ...allTeams().filter((x) => homeOf(x)?.[0] === m.state)]) if (!pool.includes(t)) pool.push(t);
@@ -305,14 +313,34 @@ export function hubEditor() {
     $('#hubColors').innerHTML = list.map((t) => `<option value="${esc(teamKey(t))}"${teamKey(t) === sel ? ' selected' : ''}>${esc(t.name)}</option>`).join('');
   };
   const everyone = allTeams();
-  modal(`<span class="eyebrow">Local</span><h2>Your teams for ${esc(m.market)}</h2>
-    <p class="muted">Their games go at the top of Local, with the channels that carry them. The list starts with ${esc(m.city)}'s teams and the rest of ${esc(m.state)} for leagues the city has no team in.</p>
+  modal(`<span class="eyebrow">Local</span><h2>Edit settings</h2>
+    <h3 class="hub-sub">Your city</h3>
+    <div class="market-pick">
+      <label class="label" for="hubState">State</label><select class="select" id="hubState">${states.map((s) => `<option${s === st ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>
+      <label class="label" for="hubCity">City</label><select class="select" id="hubCity">${st !== m.state ? '<option value="" selected disabled>Choose a city</option>' : ''}${inState.map((x) => `<option value="${esc(x.market)}"${x.market === m.market ? ' selected' : ''}>${esc(x.city)} (${x.stations.length})</option>`).join('')}</select>
+      <input class="input" list="hubFindAll" id="hubFind" placeholder="Find your city" aria-label="Find your city" style="flex:1;min-width:160px">
+      <datalist id="hubFindAll">${ms.map((x) => `<option value="${esc(x.market)}"></option>`).join('')}</datalist>
+    </div>
+    <h3 class="hub-sub">Your teams for ${esc(m.market)}</h3>
+    <p class="muted" style="margin-top:0">Their games go at the top of Local, with the channels that carry them. The list starts with ${esc(m.city)}'s teams and the rest of ${esc(m.state)} for leagues the city has no team in.</p>
     <div class="hub-list" id="hubList">${pool.map((t) => box(t)).join('')}</div>
     <div class="row"><label class="sr" for="hubAdd">Add a team</label><input class="input" id="hubAdd" list="hubAll" placeholder="Add a team, e.g. Ohio State or Yankees" style="flex:1;min-width:0">
       <datalist id="hubAll">${everyone.map((t) => `<option value="${esc(t.name)} (${esc(t.league)})"></option>`).join('')}</datalist><button class="btn small" type="button" id="hubAddBtn">${icon('plus')}Add</button></div>
     <div class="row"><label class="label" for="hubColors">Colors from</label><select class="select" id="hubColors"></select></div>
     <div class="row"><button class="btn primary" type="button" id="hubSave">Save</button><button class="btn" type="button" id="hubAuto">Use automatic picks</button><button class="btn" type="button" data-close>Cancel</button></div>`, { wide: true });
   drawColors(hubColorsFrom(m) || (current[0] && teamKey(current[0])));
+  // A new city applies at once: the page behind redraws and this window reopens with that city's teams.
+  const moveTo = (market) => {
+    if (!market || market === m.market) return;
+    data.localMarket = market; saveData();
+    closeModal(); dispatchEvent(new CustomEvent('mq:render'));
+    toast(`Local set to ${market}`);
+    hubEditor();
+    focusLikeRemote($('#hubCity'));
+  };
+  $('#hubState').addEventListener('change', (e) => { closeModal(); hubEditor(e.target.value); focusLikeRemote($('#hubCity')); });
+  $('#hubCity').addEventListener('change', (e) => moveTo(e.target.value));
+  $('#hubFind').addEventListener('change', (e) => { const x = ms.find((y) => y.market.toLowerCase() === e.target.value.trim().toLowerCase()); if (x) moveTo(x.market); });
   $('#hubList').addEventListener('change', () => drawColors($('#hubColors').value));
   const add = () => {
     const v = $('#hubAdd').value.trim(); if (!v) return;
@@ -336,10 +364,12 @@ export function renderSettings(v) {
   const daysLeft = exp ? Math.ceil((exp - Date.now()) / 86400e3) : null;
   const kindCats = C.catList[S.catKind] || [];
   const q = S.catQ.toLowerCase();
-  draw(v, `<div class="page">
+  if (location.hash === '#settings/categories') S.tab = 'categories';
+  const html = `<div class="page">
     <header class="page-head"><h1>Settings</h1><span class="sub">Profile: ${esc(currentProfile().name)}</span></header>
+    <div class="seg set-tabs" role="tablist" aria-label="Settings sections">${SET_TABS.map(([k, l]) => `<button role="tab" data-settab="${k}" aria-selected="${S.tab === k}" aria-pressed="${S.tab === k}">${esc(l)}</button>`).join('')}</div>
 
-    <section class="panel"><h2>Your provider</h2>
+    <section data-tab="account" class="panel"><h2>Your provider</h2>
       <div class="stats">
         <span>Connection <b>${src.type === 'xtream' ? 'Provider login' : src.type === 'demo' ? 'Demo' : 'M3U playlist'}</b></span>
         ${src.type === 'xtream' ? `<span>Server <b>${esc(C.base)}</b></span><span>User <b>${esc(src.username)}</b></span>` : ''}
@@ -356,7 +386,7 @@ export function renderSettings(v) {
       ${src.type === 'm3u' ? `<form class="row" id="epgForm"><input class="input" id="sEpg" style="flex:1 1 320px" placeholder="Guide (XMLTV) link" value="${esc(src.epgUrl || '')}" aria-label="Guide link"><button class="btn small" type="submit">Save guide link</button><button class="btn small" type="button" data-act="pick-epg">Open guide file</button></form>` : ''}
     </section>
 
-    <section class="panel web-only"><h2>Privacy &amp; access</h2>
+    <section data-tab="account" class="panel web-only"><h2>Privacy &amp; access</h2>
       <p>Marquee is private: until someone signs in at your secret address, every page on this site shows "Not Found". Devices stay signed in for 30 days.</p>
       <div class="row"><a class="btn small" href="logout">Sign out of this device</a><button class="btn small" data-act="logout-all">Sign out everywhere</button></div>
       <form class="row" id="pwForm" autocomplete="on"><input type="text" autocomplete="username" value="me" hidden>
@@ -365,45 +395,45 @@ export function renderSettings(v) {
         <button class="btn small" type="submit">Change password</button></form>
     </section>
 
-    <section class="panel"><h2>Profiles</h2>
+    <section data-tab="people" class="panel"><h2>Profiles</h2>
       <p>Each profile keeps its own favorites, lists, reminders and watch progress. Kids profiles only show family and kids categories.</p>
       <div class="row">${getProfiles().map((p) => `<span class="pill" style="padding:6px 6px 6px 12px"><b>${esc(p.name)}</b>${p.kids ? ' <span class="muted">Kids</span>' : ''}${p.id === currentProfile().id ? ' <span class="muted">· current</span>' : `<button class="link-btn" data-profile="${p.id}" style="margin-left:8px">Switch</button><button class="icon-btn" data-act="profile-remove" data-id="${p.id}" aria-label="Remove ${esc(p.name)}" style="width:28px;height:28px">${icon('x')}</button>`}</span>`).join('')}</div>
       <form class="row" id="profileForm"><input class="input" id="pName" placeholder="Name" maxlength="20" aria-label="Profile name" style="width:200px"><label class="row" style="gap:6px"><input type="checkbox" id="pKids"> Kids profile</label><button class="btn small" type="submit">${icon('plus')}Add profile</button></form>
     </section>
 
-    <section class="panel" id="categories"><h2>Categories</h2>
+    <section data-tab="categories" class="panel" id="categories"><h2>Categories</h2>
       <p>Choose which categories appear in Sports Live and Sports on Demand, hide categories you never watch, and lock categories behind your PIN. Sports and adult categories are detected automatically.</p>
       <div class="row"><div class="seg">${[['live', 'Live TV'], ['movie', 'Movies'], ['series', 'TV Shows']].map(([k, l]) => `<button data-catkind="${k}" aria-pressed="${S.catKind === k}">${l}</button>`).join('')}</div><input class="input" type="search" placeholder="Filter categories" value="${esc(S.catQ)}" data-filter="cats" aria-label="Filter categories" style="width:240px"></div>
-      <div style="overflow-x:auto;max-height:420px;border:1px solid var(--line);border-radius:8px"><table style="width:100%;border-collapse:collapse;font-size:14px">
+      <div class="cat-table"><table style="width:100%;border-collapse:collapse;font-size:14px">
         <thead><tr style="position:sticky;top:0;background:var(--raised)"><th style="text-align:left;padding:10px 12px">Category</th><th style="padding:10px">Sports</th><th style="padding:10px">Hide</th><th style="padding:10px">Lock</th></tr></thead>
         <tbody>${kindCats.filter((c) => !q || c.name.toLowerCase().includes(q)).map((c) => { const f = catFlags(c); return `<tr style="border-top:1px solid var(--line)"><td style="padding:8px 12px">${esc(c.name)} <span class="muted">${c.count}</span></td>
           ${['sports', 'hidden', 'locked'].map((k) => `<td style="text-align:center"><input type="checkbox" aria-label="${k} ${esc(c.name)}" data-catflag="${k}" data-key="${esc(c.key)}"${f[k] ? ' checked' : ''} style="width:18px;height:18px;accent-color:var(--accent)"></td>`).join('')}</tr>`; }).join('') || '<tr><td style="padding:12px" class="muted">No categories</td></tr>'}</tbody>
       </table></div>
     </section>
 
-    <section class="panel"><h2>Parental PIN</h2>
+    <section data-tab="people" class="panel"><h2>Parental PIN</h2>
       <p>${pinSet() ? `Locked categories are ${isUnlocked() ? 'unlocked until you close Marquee or lock them again' : 'hidden'}.` : 'Set a PIN to unlock categories marked Lock. Without a PIN they stay hidden.'}</p>
       <div class="row">${pinSet() ? `${isUnlocked() ? '<button class="btn small" data-act="relock">Lock now</button>' : `<button class="btn small" data-act="unlock">${icon('lock')}Unlock</button>`}<button class="btn small" data-act="pin-change">Change PIN</button><button class="btn small danger" data-act="pin-remove">Remove PIN</button>` : `<button class="btn small" data-act="pin-change">${icon('lock')}Set a PIN</button>`}</div>
     </section>
 
-    <section class="panel"><h2>Details &amp; artwork</h2>
+    <section data-tab="viewing" class="panel"><h2>Details &amp; artwork</h2>
       <p>Your provider supplies posters and plots. A free TMDB key adds cast photos, ratings, trailers, keywords and better artwork.</p>
       <form class="row" id="tmdbForm"><input class="input" id="sTmdb" type="password" style="flex:1 1 320px" value="${esc(settings.tmdbKey)}" placeholder="TMDB API key or read access token" aria-label="TMDB key" autocomplete="off"><button class="btn small" type="submit">Save</button><a class="btn small" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">Get a free key</a></form>
     </section>
 
-    ${window.MQ_TV ? `<section class="panel"><h2>Screen size</h2>
+    ${window.MQ_TV ? `<section data-tab="viewing" class="panel"><h2>Screen size</h2>
       <p>How big menus, rows and text look on this TV.</p>
       <div class="row"><div class="seg">${[['small', 'Smaller'], ['medium', 'Standard'], ['large', 'Larger']].map(([k, l]) => `<button data-act="tv-size" data-size="${k}" aria-pressed="${window.MQ_TV_SIZE === k}">${l}</button>`).join('')}</div></div>
     </section>` : ''}
 
-    <section class="panel"><h2>Playback</h2>
+    <section data-tab="viewing" class="panel"><h2>Playback</h2>
       <label class="row"><input type="checkbox" data-setting="preferHls"${settings.preferHls ? ' checked' : ''} style="accent-color:var(--accent);width:18px;height:18px"> Prefer HLS for live channels (smoother on shared hosting; allows pause and rewind)</label>
       <label class="row"><input type="checkbox" data-setting="autoplayNext"${settings.autoplayNext ? ' checked' : ''} style="accent-color:var(--accent);width:18px;height:18px"> Play the next episode automatically</label>
       <label class="row"><input type="checkbox" data-setting="startLive"${settings.startLive ? ' checked' : ''} style="accent-color:var(--accent);width:18px;height:18px"> Open Marquee on the last channel I watched</label>
       <label class="row"><input type="checkbox" data-setting="mergeChannels"${settings.mergeChannels !== false ? ' checked' : ''} style="accent-color:var(--accent);width:18px;height:18px"> Show each channel once (copies like “HD” and “Backup” are merged, and used when a stream fails)</label>
     </section>
 
-    <section class="panel web-only"><h2>Connection</h2>
+    <section data-tab="account" class="panel web-only"><h2>Connection</h2>
       <p>${net.proxy.available ? 'proxy.php is running. Provider requests and streams go through your server.' : 'proxy.php was not found. Upload it next to index.html; most providers block browsers without it.'}</p>
       <form class="form-grid" id="connForm">
         <div class="field"><label for="sProxy">Use proxy</label><select class="select" id="sProxy">${[['auto', 'Automatic'], ['always', 'Always'], ['never', 'Never']].map(([k, l]) => `<option value="${k}"${settings.proxyMode === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -412,25 +442,25 @@ export function renderSettings(v) {
       </form>
     </section>
 
-    <section class="panel"><h2>App</h2>
+    <section data-tab="app" class="panel"><h2>App</h2>
       <div class="stats"><span>Version <b>${esc(APP_VERSION)}</b></span>${window.MQ_NATIVE ? `<span>Platform <b>${window.MQ_NATIVE === 'android' ? (window.MQ_TV ? 'Android TV' : 'Android') : 'Windows'}</b></span>` : ''}</div>
       ${window.MQ_NATIVE ? `<p>${window.MQ_NATIVE === 'android' ? 'Updates download from GitHub and install straight from here.' : 'Updates download from GitHub.'}</p>
       <div class="row"><button class="btn small" data-act="check-update">Check for updates</button></div>` : ''}
     </section>
 
-    ${window.MQ_NATIVE ? `<section class="panel"><h2>Exit</h2>
+    ${window.MQ_NATIVE ? `<section data-tab="app" class="panel"><h2>Exit</h2>
       <p>Stops playback and closes Marquee completely, so nothing keeps running in the background. On a TV you can also press Back on Home.</p>
       <div class="row"><button class="btn small" data-act="ask-exit">Exit Marquee</button></div>
     </section>` : ''}
 
-    <section class="panel"><h2>Backup</h2>
+    <section data-tab="app" class="panel"><h2>Backup</h2>
       <p>Profiles, lists, favorites, progress and settings live in this browser. Export them to move to another computer (your provider password is not included).</p>
       <div class="row"><button class="btn small" data-act="export">Export backup</button><button class="btn small" data-act="import">Import backup</button><span id="resetWrap"><button class="btn small danger" data-act="reset">Erase everything</button></span></div>
     </section>
 
-    <section class="panel"><h2>${window.MQ_TV ? 'Remote' : 'Keyboard'}</h2>
+    <section data-tab="app" class="panel"><h2>${window.MQ_TV ? 'Remote' : 'Keyboard'}</h2>
       <div class="stats" style="gap:8px 28px">${(window.MQ_TV ? [['OK', 'Select · show player buttons'], ['← →', 'Back / forward 10s'], ['↑ ↓', 'Change channel (buttons hidden)'], ['Menu / Guide', 'Channel list'], ['Info', 'What\x27s on'], ['CH + / −', 'Change channel'], ['0–9', 'Tune by number'], ['▶❚❚', 'Play / pause'], ['Back', 'Close · go back · menu']] : [['/', 'Search'], ['Space', 'Play / pause'], ['← →', 'Back / forward 10s'], ['↑ ↓', 'Change channel'], ['0–9', 'Tune by number'], ['L', 'Last channel'], ['F', 'Fullscreen'], ['P', 'Picture in picture'], ['M', 'Mute'], ['I', 'What\x27s on'], ['G', 'TV Guide'], ['Esc', 'Back']]).map(([k, l]) => `<span><b>${k}</b> ${l}</span>`).join('')}</div>
     </section>
-  </div>`);
-  if (location.hash === '#settings/categories') setTimeout(() => $('#categories')?.scrollIntoView(), 50);
+  </div>`;
+  draw(v, html.replace(/<section data-tab="(\w+)" class="panel/g, (m, tab) => `<section data-tab="${tab}" class="panel${tab === S.tab ? '' : ' off'}`));
 }

@@ -747,7 +747,7 @@ svg.solid { fill: currentColor; stroke: none; }
 .city-theme .page-head h1 { color: var(--city-accent); }
 .city-band { display: flex; flex-direction: column; gap: 18px; padding: 24px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--city-accent) 45%, transparent);
   background: linear-gradient(135deg, color-mix(in srgb, var(--city-base) 92%, #000) 0%, color-mix(in srgb, var(--city-base) 70%, var(--city-accent) 12%) 100%); box-shadow: inset 0 3px 0 var(--city-accent); }
-.city-head h2 { margin: 2px 0 0; font-size: 40px; line-height: 1; text-transform: uppercase; color: var(--city-accent); }
+.city-head h1, .city-head h2 { margin: 2px 0 0; font-size: 40px; line-height: 1; text-transform: uppercase; color: var(--city-accent); }
 .city-head .eyebrow { color: color-mix(in srgb, var(--city-accent) 70%, #fff); }
 .city-teams { display: flex; flex-wrap: wrap; gap: 10px; }
 .city-team { display: inline-flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--city-accent) 35%, transparent); background: rgba(0,0,0,.35); color: var(--fg); font-weight: 700; }
@@ -769,3 +769,17 @@ svg.solid { fill: currentColor; stroke: none; }
 .hub-pick img { width: 28px; height: 28px; object-fit: contain; flex: none; }
 .hub-pick span { font-weight: 600; flex: 1; min-width: 0; }
 .hub-pick small { color: var(--muted); }
+
+/* Sports Live: When, Sport, League and Search side by side, each with its label above it */
+.filters-inline { flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
+.filters-inline .filter-row { flex-direction: column; align-items: stretch; gap: 6px; }
+.filters-inline .label { min-width: 0; }
+.filters-inline .pick-select { min-width: 170px; }
+.filters-inline .filter-row.grow { flex: 1 1 260px; }
+.filters-inline .filter-row.grow .input { width: 100%; }
+
+/* Settings: tabs, one group of panels at a time */
+.set-tabs { flex-wrap: wrap; align-self: flex-start; }
+.panel.off { display: none; }
+.cat-table { border: 1px solid var(--line); border-radius: 8px; }
+.cat-table thead th { position: sticky; top: 0; z-index: 1; background: var(--raised); }
