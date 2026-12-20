@@ -342,11 +342,11 @@ export function renderSportsLive(v) {
   const pool = C.live.filter((c) => visible(c) && isSportsItem(c) && (st.cat === 'all' || c.cat === st.cat));
   draw(v, `<div class="page">
     ${pageHead('Sports Live', `${liveN} live now · ${all.length} games in the guide`, `<button class="btn small" data-act="multiview-games">${icon('grid4')}Watch 4 live games</button>`)}
-    <div class="filters">
+    <div class="filters filters-inline">
       <div class="filter-row"><span class="label">When</span>${chips(whens.map(([value, label]) => ({ value, label, n: filterGames(all, { when: value }).length })), st.when, 'data-set-swhen', 'When')}</div>
       <div class="filter-row"><span class="label">Sport</span>${chips([{ value: 'all', label: 'All sports', n: byWhen.length }, ...sportList.map(([s, n]) => ({ value: s, label: s, n, html: sportIcon(s) }))], st.sport, 'data-set-ssport', 'Sport')}</div>
       ${leagueCounts.size ? `<div class="filter-row"><span class="label">League</span>${chips([{ value: 'all', label: 'All leagues' }, ...[...leagueCounts.entries()].sort((a, b) => b[1] - a[1]).map(([l, n]) => ({ value: l, label: l, n }))], st.league, 'data-set-sleague', 'League')}</div>` : ''}
-      <div class="filter-row"><span class="label">Search</span><input class="input search-input" type="search" placeholder="Team, title, league or channel, e.g. Browns, Lakers, UFC" value="${esc(st.q)}" data-filter="slive" aria-label="Search games" style="width:min(520px,100%)"></div>
+      <div class="filter-row grow"><span class="label">Search</span><input class="input search-input" type="search" placeholder="Team, title, league or channel, e.g. Browns, Lakers, UFC" value="${esc(st.q)}" data-filter="slive" aria-label="Search games"></div>
     </div>
     ${games.length ? `<div class="games">${games.slice(0, 120).map(gameCard).join('')}</div>`
       : emptyState(all.length ? 'No games match' : 'No games found yet', all.length ? 'Try a different time, sport or search.' : (C.epg.size ? 'Your guide has no games in this window.' : 'The TV guide is still loading. Games appear here as soon as it is ready.'))}
@@ -362,10 +362,11 @@ export function renderSportsLive(v) {
 const NET_TINT = { ABC: '#23252b', CBS: '#14315f', NBC: '#3b2a63', FOX: '#152a4a', CW: '#1f5a33', PBS: '#123f78', MyNetworkTV: '#1e3d73', Telemundo: '#6e1222', Univision: '#4a2370', 'UniMás': '#5a2a6e', ION: '#0d5560', Independent: '#3a3340' };
 /** The Local page's team section for a market: its teams, their next games with the channels that carry them. */
 function hubBand(cur) {
-  if (!T.ready) { loadTeams().then((t) => t.ready && refresh()); return { html: '', theme: null }; }
+  // The page's only heading and its settings button: city, state and teams are all chosen in Edit settings.
+  const head = `<div class="city-head"><span class="eyebrow">Local · ${esc(cur.state)}</span><h1>${esc(cur.city)}</h1></div><button class="btn small" data-act="hub-edit">${icon('gear')}Edit settings</button>`;
+  if (!T.ready) { loadTeams().then((t) => t.ready && refresh()); return { theme: null, html: `<section class="city-band plain"><div class="city-top">${head}</div><p class="muted" style="margin:0">Loading teams…</p></section>` }; }
   const teams = hubTeams(cur), theme = teams.length ? cityTheme(teams) : null;
-  const head = `<div class="city-head"><span class="eyebrow">Your teams</span><h2>${esc(cur.city)}</h2></div><button class="btn small" data-act="hub-edit">${icon('gear')}Edit teams</button>`;
-  if (!teams.length) return { theme, html: `<section class="city-band plain"><div class="city-top">${head}</div><p class="muted" style="margin:0">No teams picked for ${esc(cur.market)}. Choose Edit teams to add the ones you follow.</p></section>` };
+  if (!teams.length) return { theme, html: `<section class="city-band plain"><div class="city-top">${head}</div><p class="muted" style="margin:0">No teams picked for ${esc(cur.market)}. Choose Edit settings to add the ones you follow.</p></section>` };
   // Games come from the teams' ESPN schedules (the guide often has no listing for the provider's game channels),
   // each with the channels that carry it; without ESPN, from the guide.
   if (Date.now() - T.scoresAt > 60e3) loadScores().then((g) => g.length && refresh());
@@ -384,9 +385,6 @@ export function renderLocal(v) {
   const ms = markets();
   if (!ms.length) { draw(v, `<div class="page">${pageHead('Local Channels')}${emptyState('No local stations found', 'Your provider\'s playlist has no local stations with a city and state in the name.')}</div>`); return; }
   const cur = currentMarket();
-  const state = V.local.state || cur.state;
-  const inState = ms.filter((m) => m.state === state);
-  const states = [...new Set(ms.map((m) => m.state))].sort();
   const list = marketStations(cur);
   const card = (s) => {
     const { now, next } = nowNext(s.ch);
@@ -406,16 +404,8 @@ export function renderLocal(v) {
   const others = stateStations(cur.state, cur.market);
   const hub = hubBand(cur);
   draw(v, `<div class="page${hub.theme ? ' city-theme' : ''}"${hub.theme ? ` style="--city-base:${esc(hub.theme.base)};--city-accent:${esc(hub.theme.accent)}"` : ''}>
-    ${pageHead('Local', `${esc(cur.market)} · ${plural(list.length, 'station')}`)}
-    <div class="market-pick">
-      <label class="label" for="locState">State</label><select class="select" id="locState" data-local-state>${states.map((s) => `<option${s === state ? ' selected' : ''}>${s}</option>`).join('')}</select>
-      <label class="label" for="locCity">City</label><select class="select" id="locCity" data-local-market>${inState.map((m) => `<option value="${esc(m.market)}"${m.market === cur.market ? ' selected' : ''}>${esc(m.city)} (${m.stations.length})</option>`).join('')}${state !== cur.state ? '<option value="" selected disabled>Choose a city</option>' : ''}</select>
-      <span class="sep"></span>
-      <input class="input" list="locAll" id="locFind" placeholder="Find your city" aria-label="Find your city" data-local-find style="width:240px">
-      <datalist id="locAll">${ms.map((m) => `<option value="${esc(m.market)}"></option>`).join('')}</datalist>
-    </div>
     ${hub.html}
-    <div class="shelf-head"><h2>Local channels</h2><span class="count">${list.length}</span></div>
+    <div class="shelf-head"><h2>Local channels · ${esc(cur.market)}</h2><span class="count">${list.length}</span></div>
     <div class="nets">${list.map(card).join('')}</div>
     ${others.length ? `<section class="shelf"><div class="shelf-head"><h2>More in ${esc(cur.state)}</h2><span class="count">${others.length}</span></div><div class="chan-list" id="chanList"></div></section>` : ''}
   </div>`);

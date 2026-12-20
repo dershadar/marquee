@@ -66,6 +66,37 @@ function nearest(list) {
 }
 const TEXT = 'input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea';
 /**
+ * Devices with an on-screen keyboard (TVs, phones, tablets). On them a text box gets the keyboard only when the
+ * person taps it or presses OK on it: focus that the app puts there (opening Search, a dialog, a redraw) or that
+ * the arrows move there leaves it "resting", highlighted with no keyboard.
+ */
+const SOFT_KB = () => TV() || matchMedia('(pointer: coarse)').matches;
+/** No keyboard on this box (its own inputmode, such as numeric for a PIN, is kept for later). */
+function rest(el) {
+  if (el.inputMode !== 'none') el.dataset.im = el.inputMode || '';
+  el.inputMode = 'none';
+}
+let waking = null;   // the box the person just asked to type in
+/** Lets the box take the keyboard and puts focus in it: a tap, OK on a resting box, or typing carrying on after a redraw. */
+export function typeIn(el) {
+  if (!el) return;
+  waking = el;
+  el.inputMode = el.dataset.im || '';
+  if (document.activeElement === el && TV()) el.blur();
+  el.focus({ preventScroll: true });
+  setTimeout(() => { if (waking === el) waking = null; }, 0);
+}
+addEventListener('pointerdown', (e) => {
+  const t = e.target.closest?.(TEXT);
+  if (t && SOFT_KB()) { waking = t; t.inputMode = t.dataset.im || ''; setTimeout(() => { if (waking === t) waking = null; }, 600); }
+}, true);
+addEventListener('focusin', (e) => {
+  const el = e.target;
+  if (!SOFT_KB() || !el.matches?.(TEXT) || el === waking || el.inputMode === 'none') return;
+  rest(el);
+  window.MQAndroid?.hideKeyboard?.();
+}, true);
+/**
  * Puts focus on an element the way the remote would. A text box on a TV is focused "resting": highlighted, with
  * no keyboard, so the arrows still move on and OK opens the keyboard. Focusing it directly would leave it in
  * typing mode, where OK submits the form and some TV boxes pop up a keyboard that takes over the arrows.
@@ -73,7 +104,7 @@ const TEXT = 'input:not([type=checkbox]):not([type=radio]):not([type=range]), te
 export function focusLikeRemote(el) {
   if (!el) return;
   if (TV()) document.documentElement.classList.add('kbd-nav');
-  if (TV() && el.matches(TEXT)) { el.blur(); el.inputMode = 'none'; window.MQAndroid?.hideKeyboard?.(); }
+  if (SOFT_KB() && el.matches(TEXT)) { el.blur(); rest(el); window.MQAndroid?.hideKeyboard?.(); }
   el.focus({ preventScroll: true });
 }
 /**
@@ -90,7 +121,7 @@ export function enterMovesOn(form, fields) {
 }
 function go(el, dir) {
   // On a TV, passing over a text box must not pop up the on-screen keyboard; OK opens it (see spatialKey).
-  if (TV() && el.matches(TEXT)) el.inputMode = 'none';
+  if (TV() && el.matches(TEXT)) rest(el);
   el.focus({ preventScroll: true });
   // The side menu stays where it is: scrolling to its items would move the whole menu.
   if (el.closest('#rail')) return;
@@ -172,7 +203,7 @@ export function spatialKey(e) {
   if (e.key === 'Enter' && resting) {
     // In the Android app OK reaches the page as Enter (MainActivity), so this counts as the viewer's own action
     // and the on-screen keyboard opens.
-    active.blur(); active.inputMode = ''; active.focus(); active.click();
+    typeIn(active); active.click();
     return true;
   }
   // OK on a TV arrives as Enter (MainActivity), and Enter on a checkbox would send its form instead of ticking it,
@@ -299,7 +330,7 @@ function place(saved, { samePage = true } = {}) {
 // the on-screen keyboard opening takes focus from the page for a moment, and the box must stay in typing mode then.
 addEventListener('focusout', (e) => {
   const el = e.target;
-  if (TV() && el.matches?.(TEXT)) setTimeout(() => { if (document.activeElement !== el) el.inputMode = 'none'; }, 0);
+  if (SOFT_KB() && el.matches?.(TEXT)) setTimeout(() => { if (document.activeElement !== el) rest(el); }, 0);
 }, true);
 
 // Mouse use hides the focus ring again (a TV keeps it: there is nothing else to show where you are).
