@@ -203,6 +203,7 @@ export const isPlaylist = (text) => { const t = text.replace(/^\uFEFF/, '').trim
 
 /* ---------- Load & index ---------- */
 function index(d) {
+  lib = d;
   C.movies = d.movies; C.shows = d.shows;
   C.byId = new Map();
   for (const x of [...d.live, ...d.movies, ...d.shows]) C.byId.set(x.id, x);
@@ -272,7 +273,7 @@ export async function loadCatalog(src, { force = false, allowStale = false, step
   // Event channels are renamed per game, so section-list providers are refreshed every 30 minutes.
   const ttl = src.urls?.length || expandLinks(src.url || '') ? 30 * 60e3 : 12 * 3600e3;
   if (!force && cached?.sig === sig && (allowStale || Date.now() - cached.at < ttl)) {
-    index(cached.d); C.account = cached.account; C.loadedAt = cached.at; addEventListings();
+    index(cached.d); C.account = cached.account; C.loadedAt = cached.at; await mergeSavedShows(src); addEventListings();
     return { fromCache: true, stale: Date.now() - cached.at >= ttl };
   }
   let d;
@@ -287,11 +288,72 @@ export async function loadCatalog(src, { force = false, allowStale = false, step
     if (!lists.length) throw new NetError(texts.some((t) => t.trim()) ? 'That link did not return a playlist (the provider sent a web page). Check it in VLC, or get the current M3U link from your provider.' : 'The playlist was empty.');
     d = parseM3U(lists.join('\n'));
     if (!d.live.length && !d.movies.length && !d.shows.length) throw new NetError('No channels or videos were found in that playlist.');
+    // New episodes push older ones off the first TV page onto page 2, which is only read again by Refresh List.
+    // Keep what the last copy had, so nothing drops out in between.
+    if (!force && cached?.sig === sig && showsListOf(src)) addShows(d, { shows: cached.d.shows, cats: cached.d.cats });
   }
   index(d); C.loadedAt = Date.now();
   addEventListings();
   await idb.set('catalog', { sig, at: C.loadedAt, d, account: C.account });
+  await mergeSavedShows(src);
   return { fromCache: false };
+}
+
+/* ---------- TV shows past the first page ----------
+   Section-list providers split TV shows into pages of 5,000 episodes (…/m3u8/tvshows/2, /3, …), up to ~60 pages.
+   loadCatalog reads page 1, the newest, and so picks up new episodes at every refresh. The rest load in the
+   background once, on first start, and are saved apart from the library (which refreshes every 30 minutes, so it
+   stays small) and merged into it. They are read again only when someone taps Refresh List in Settings. */
+const SHOW_PAGE = 5000;
+let lib = null;   // the library last indexed, so later pages can be merged into it
+export const showsListOf = (src) => (src?.urls?.length ? src.urls : expandLinks(src?.url || '') || []).find((u) => /\/tvshows$/.test(u)) || '';
+function addShows(d, more) {
+  const cats = new Set(d.cats.map((c) => c.key)), have = new Map(d.shows.map((s) => [s.id, s]));
+  for (const c of more.cats) if (!cats.has(c.key)) { cats.add(c.key); d.cats.push(c); }
+  for (const sh of more.shows) {
+    const cur = have.get(sh.id);
+    if (!cur) { have.set(sh.id, sh); d.shows.push(sh); continue; }
+    const eps = new Set(cur.episodes.map((e) => e.id));
+    let added = false;
+    for (const e of sh.episodes) if (!eps.has(e.id)) { e.show = cur.id; cur.episodes.push(e); added = true; }
+    if (added) cur.episodes.sort((a, b) => a.season - b.season || a.episode - b.episode);
+  }
+}
+async function mergeSavedShows(src) {
+  const tv = showsListOf(src);
+  if (!tv || !lib) return;
+  const saved = await idb.get('shows-more');
+  if (saved?.list === tv && saved.shows?.length) { addShows(lib, saved); index(lib); }
+}
+let loadingShows = false;
+/** Loads TV show pages 2 onwards, if they were never loaded or force is set. Resolves true when the library gained shows. */
+export async function loadMoreShows({ force = false } = {}) {
+  const src = C.source, tv = showsListOf(src);
+  if (!tv || !lib || src.text != null || loadingShows) return false;
+  const saved = await idb.get('shows-more');
+  if (!force && saved?.list === tv) return false;
+  loadingShows = true;
+  try {
+    const more = { list: tv, at: 0, shows: [], cats: [] };
+    for (let page = 2; page <= 200; page++) {
+      // Past the last page the provider answers 404 or a web page. Any other failure saves nothing, so the next start tries again.
+      const text = await fetchText(`${tv}/${page}`).catch((e) => { if (/answered 404/.test(e.message)) return ''; throw e; });
+      if (!isPlaylist(text)) break;
+      const d = parseM3U(text);
+      addShows(more, d);
+      if (d.shows.reduce((n, s) => n + s.episodes.length, 0) < SHOW_PAGE) break;   // the last page
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    if (C.source !== src) return false;   // signed out or switched link meanwhile
+    more.at = Date.now();
+    await idb.set('shows-more', more);
+    if (!more.shows.length) return false;
+    // A refresh starts from the fresh first page, so titles the provider dropped go too.
+    const base = force ? (await idb.get('catalog'))?.d : null;
+    if (C.source !== src) return false;
+    addShows(base || lib, more); index(base || lib); addEventListings();
+    return true;
+  } finally { loadingShows = false; }
 }
 
 /* ---------- Stream URLs ---------- */

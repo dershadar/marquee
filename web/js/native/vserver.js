@@ -189,13 +189,15 @@ async function avail(ids, list) {
     else if (/^tt\d+$/.test(id)) imdb = id; else return;
     if (!imdb) { res[id] = false; return; }
     imdbOf[id] = imdb;
-    const c = cache[imdb];
-    if (c && now() - c[1] < (c[0] ? 3 * 86400 : 6 * 3600)) { res[id] = c[0]; return; }
+    // Remembered per provider: a title missing from one (or from a link that stopped working) can play on another.
+    const key = `${base}|${imdb}`, c = cache[key];
+    if (c && now() - c[1] < (c[0] ? 3 * 86400 : 2 * 3600)) { res[id] = c[0]; return; }
     const p = (await peek(`${base}/movie/${imdb}`, 32).catch(() => '')).trimStart();
     if (!p) { res[id] = null; return; }
     res[id] = p.startsWith('#EXTM3U');
-    cache[imdb] = [res[id], now()];
+    cache[key] = [res[id], now()];
   }));
+  for (const k of Object.keys(cache)) if (now() - cache[k][1] > 3 * 86400) delete cache[k];   // also clears older, per-title-only entries
   idb.set('n-avail', cache);
   return json({ avail: res, imdb: imdbOf });
 }

@@ -1,7 +1,7 @@
 {
   "name": "marquee",
   "productName": "Marquee",
-  "version": "1.0.13",
+  "version": "1.0.15",
   "description": "Marquee TV",
   "main": "main.cjs",
   "author": "Marquee",
