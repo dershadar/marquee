@@ -1,6 +1,6 @@
 // Detail pages, programme dialog, settings, sign-in and profile picker.
 import { draw } from './morph.js';
-import { $, esc, icon, solid, fmtTime, fmtDay, fmtDur, fmtDate, plural } from './util.js';
+import { $, esc, icon, solid, fmtTime, fmtDay, fmtDur, fmtDate, plural, saveError } from './util.js';
 import { imgSrc, net } from './net.js';
 import { C, catName, catFlags, nowNext, canCatchup, sniffXtream, expandLinks } from './catalog.js';
 import { settings, data, isFav, inAnyList, progress, pct, hasReminder, getProfiles, currentProfile, pinSet, isUnlocked } from './user.js';
@@ -269,6 +269,18 @@ export function renderProfilePicker(v, adding = false) {
   else (v.querySelector('.who-card[data-last]') || v.querySelector('.who-card'))?.focus();
 }
 
+// What this device keeps: whether the list was saved (so it opens without downloading), why not, and the
+// facts that explain it on TV boxes (an old WebView, little memory or storage).
+let storeInfo = null;
+navigator.storage?.estimate?.().then((e) => { storeInfo = e; }).catch(() => {});
+function storageLine() {
+  const err = saveError(), mb = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.round(n / 1e6) + ' MB');
+  const engine = (navigator.userAgent.match(/Chrome\/(\d+)/) || [])[1];
+  const saved = err && err.k === 'catalog' ? `<b style="color:var(--live)">No, so it downloads at every start (${esc(err.e)})</b>`
+    : err && err.k === 'shows-more' ? `<b style="color:var(--live)">Only the first TV page (${esc(err.e)})</b>`
+    : `<b>Yes${C.fromSaved ? ', opened from it' : ''}</b>`;
+  return `<div class="stats"><span>Saved on this device ${saved}</span>${storeInfo?.quota ? `<span>Space for the app <b>${mb(Math.max(0, storeInfo.quota - (storeInfo.usage || 0)))}</b></span>` : ''}${engine ? `<span>WebView <b>Chrome ${engine}</b></span>` : ''}${navigator.deviceMemory ? `<span>Memory <b>${navigator.deviceMemory} GB</b></span>` : ''}</div>`;
+}
 /* ---------- Settings ---------- */
 export const S = { catKind: 'live', catQ: '' };
 export function renderSettings(v) {
@@ -291,6 +303,7 @@ export function renderSettings(v) {
         ${ui.max_connections ? `<span>Streams <b>${esc(ui.active_cons ?? 0)} of ${esc(ui.max_connections)} in use</b></span>` : ''}
       </div>
       <div class="stats"><span>Channels <b>${C.live.length.toLocaleString()}</b></span><span>Movies <b>${C.movies.length.toLocaleString()}</b></span><span>Shows <b>${C.shows.length.toLocaleString()}</b></span><span>Guide <b>${C.epg.size.toLocaleString()} channels</b></span><span>Library updated <b>${C.loadedAt ? fmtDay(C.loadedAt) + ' ' + fmtTime(C.loadedAt) : '—'}</b></span></div>
+      ${storageLine()}
       ${G.active ? `<div class="stats"><span>Built-in guide <b>${G.matched.toLocaleString()} of ${G.total.toLocaleString()} channels matched</b></span>${G.status?.builtAt ? `<span>Guide data from <b>${fmtDay(G.status.builtAt * 1000)} ${fmtTime(G.status.builtAt * 1000)}</b></span>` : ''}${G.status?.building ? '<span><b>Rebuilding now…</b></span>' : ''}</div>` : ''}
       <div class="row"><button class="btn small" data-act="refresh">Refresh List</button><button class="btn small" data-act="reload-guide">Reload guide</button><button class="btn small" data-act="signout">Sign out</button>${src.saved ? '<button class="btn small web-only" data-act="forget-account">Forget on this server</button>' : src.type === 'm3u' && (src.url || src.urls?.[0]) ? '<button class="btn small primary web-only" data-act="save-account">Remember on this server</button>' : ''}</div>
       ${src.type !== 'demo' && !src.file ? `<form class="row" id="linkForm"><input class="input" id="sLink" style="flex:1 1 320px" placeholder="https://provider.example/api/list/USER/PASS" value="${esc(src.type === 'm3u' ? src.url || '' : '')}" aria-label="M3U link" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn small" type="submit">Switch link</button></form>` : ''}

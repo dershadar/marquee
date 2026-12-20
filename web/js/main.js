@@ -1,5 +1,5 @@
 // App entry: boot, routing, the side rail, and all click/keyboard/form handling.
-import { $, $$, esc, icon, toast, busy, idb, debounce, fmtTime, store, norm } from './util.js';
+import { $, $$, esc, icon, toast, busy, idb, saveError, debounce, fmtTime, store, norm } from './util.js';
 import { configureNet, checkProxy } from './net.js';
 import { C, loadCatalog, loadMoreShows, showsListOf, loadGuide, applyGuide, addEventListings, visible, isSportsItem, nowNext, catFlags, expandLinks } from './catalog.js';
 import * as U from './user.js';
@@ -77,6 +77,7 @@ async function connect(src, { force = false, tab = 'xtream' } = {}) {
     const asked = pendingVoice || window.MQAndroid?.takeQuery?.(); pendingVoice = '';
     if (asked) heard(asked);
     if (got.stale) setTimeout(refreshLibrary, 4000);
+    if (!got.fromCache && saveError()?.k === 'catalog') toast('Your list could not be saved on this device, so it downloads at every start. Settings → Your provider shows why.', { ms: 9000 });
     // Optionally open straight into the last channel watched, like turning on a TV.
     const last = !asked && U.settings.startLive && route().name === 'home' && C.byId.get(U.data.lastChannel);
     if (last && visible(last)) openPlayer(last, { list: zapList(last) });
