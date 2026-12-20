@@ -18,8 +18,8 @@ export function loadTeams() {
   return (loading ??= (async () => {
     const r = await srv('sports.php?teams=1', { timeout: 40000 });
     const rows = r.ok ? r.j?.teams || [] : [];
-    for (const [league, name, short, nick, loc, abbr, color, alt, logo] of rows) {
-      const t = { league, name, short, nick, loc, abbr, color: color ? `#${color}` : '', alt: alt ? `#${alt}` : '', logo };
+    for (const [league, name, short, nick, loc, abbr, color, alt, logo, id] of rows) {
+      const t = { league, name, short, nick, loc, abbr, color: color ? `#${color}` : '', alt: alt ? `#${alt}` : '', logo, id: id || '' };
       T.teams.push(t);
       for (const k of [name, short, nick, `${loc} ${nick}`]) add(T.byKey, key(k), t);
       add(T.byLoc, key(loc), t);
