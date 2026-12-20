@@ -15,7 +15,7 @@ import { onDemand, ensureMovieUrl, hydrate, remember, streamBase } from './libra
 import { checkTmdbServer } from './meta.js';
 import { moreGenre, svodResults } from './views.js';
 import { markets, myLocalChannels } from './locals.js';
-import { spatialKey, saveFocus, restoreFocus, settleFocus } from './spatial.js';
+import { spatialKey, saveFocus, restoreFocus, settleFocus, typeIn } from './spatial.js';
 import { isAvailable, notAvailable, markAvail } from './avail.js';
 import { savedAccount, providerSignIn, forgetAccount, saveLink } from './server.js';
 
@@ -287,6 +287,7 @@ document.addEventListener('click', async (e) => {
   if (d.profile) { U.switchProfile(d.profile); app.picked = true; store.set('mq.picked', 1); V.guide.sel = null; toast(`Switched to ${U.currentProfile().name}`); if (!app.ready) return connect(U.settings.source); location.hash = '#home'; return render(); }
   if (d.wtab) return renderWelcome(view, d.wtab);
   if (d.catkind) { S.catKind = d.catkind; return render({ keepScroll: true }); }
+  if (d.settab) { S.tab = d.settab; if (location.hash !== '#settings') history.replaceState(null, '', '#settings'); render({ keepScroll: true }); main.scrollTop = 0; return; }
   if (d.act) return act(d.act, t, e);
 });
 
@@ -471,7 +472,7 @@ const onFilter = debounce((t) => {
   const pos = t.selectionStart;
   render({ keepScroll: k !== 'search' });
   const again = $(`[data-filter="${k}"]`);
-  if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch { /* ignore */ } }
+  if (again) { if (again.inputMode === 'none') again.focus(); else typeIn(again); try { again.setSelectionRange(pos, pos); } catch { /* ignore */ } }
 }, 220);
 document.addEventListener('input', (e) => { if (e.target.dataset?.filter) onFilter(e.target); });
 
