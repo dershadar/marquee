@@ -162,7 +162,25 @@ function frame(now) {
   }
   if (glides.size) raf = requestAnimationFrame(frame);
 }
-/** Brings el into view in every box that scrolls around it: rows sideways, the page centred on the row. */
+/**
+ * What the page lines up at the top when focus moves up or down to el: the row or panel around it with its heading
+ * ("Action", "Categories"), when that fits on the screen; else el itself.
+ */
+function rowBlock(el, box) {
+  const fit = box.clientHeight * 0.8;
+  for (const sel of ['tr', '.game', '.net', '.shelf', '.panel', '.filters', '.market-pick', '.city-teams', '.page-head']) {
+    const b = el.closest(sel);
+    if (b && box.contains(b) && b.getBoundingClientRect().height <= fit) return b;
+  }
+  return el;
+}
+/** Height of a header that stays stuck at the top over el (the category table's column names). */
+const stuckOver = (el) => el.closest('table')?.querySelector('thead')?.getBoundingClientRect().height || 0;
+/**
+ * Brings el into view in every box that scrolls around it: rows sideways; on the page, going up or down lines the
+ * row up at the top, its heading included, so nothing is left cut in half at the top of the screen. Near the start
+ * of the page it scrolls right back to the top, so the page's title and menus show again.
+ */
 function reveal(el, centre) {
   const r = el.getBoundingClientRect();
   for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
@@ -176,7 +194,16 @@ function reveal(el, centre) {
       if (x - pad < t) glide(box, 'scrollLeft', x - pad);
       else if (x + r.width + pad > t + box.clientWidth) glide(box, 'scrollLeft', x + r.width + pad - box.clientWidth);
     }
-    if (sy) {
+    if (sy && centre && box.id === 'main') {
+      const blk = rowBlock(el, box), br = blk.getBoundingClientRect();
+      let y = br.top - b.top + box.scrollTop;
+      const end = y + br.height;
+      // While the row still fits with the top of its section showing (the guide's times, a panel's title, the
+      // Local band's city), line up the section instead, so its heading stays on screen.
+      const sec = blk.parentElement?.closest('.g-wrap, .city-band, .panel, .shelf');
+      if (sec && box.contains(sec)) { const sy0 = sec.getBoundingClientRect().top - b.top + box.scrollTop; if (end - sy0 <= box.clientHeight - 28) y = Math.min(y, sy0); }
+      glide(box, 'scrollTop', end <= box.clientHeight - 16 ? 0 : y - (stuckOver(el) || 14));
+    } else if (sy) {
       const y = r.top - b.top + box.scrollTop, t = dest(box, 'scrollTop'), pad = 24;
       if (centre) glide(box, 'scrollTop', y + r.height / 2 - box.clientHeight / 2);
       else if (y - pad < t) glide(box, 'scrollTop', y - pad);
@@ -199,7 +226,7 @@ export function spatialKey(e) {
   const dir = DIRS[e.key];
   const active = document.activeElement;
   const resting = TV() && active?.matches?.(TEXT) && active.inputMode === 'none';
-  const typing = active && /INPUT|TEXTAREA|SELECT/.test(active.tagName) && !resting;
+  const typing = active && /INPUT|TEXTAREA/.test(active.tagName) && !resting;
   if (e.key === 'Enter' && resting) {
     // In the Android app OK reaches the page as Enter (MainActivity), so this counts as the viewer's own action
     // and the on-screen keyboard opens.
@@ -211,7 +238,7 @@ export function spatialKey(e) {
   if (e.key === 'Enter' && active?.matches?.('input[type=checkbox], input[type=radio]')) { active.click(); return true; }
   if (e.key === 'Enter' && active?.tagName === 'SELECT') { try { active.showPicker(); } catch { active.click(); } return true; }
   if (dir) {
-    if (typing && (dir[0] !== 0 || active.tagName === 'SELECT')) return false;   // let the caret / list move
+    if (typing && dir[0] !== 0) return false;   // let the caret move
     // A held button repeats faster than a slow TV box can draw; drop repeats that have been waiting, so
     // focus stops where it is when the button is let go instead of running on.
     if (e.repeat && performance.now() - e.timeStamp > 120) return true;

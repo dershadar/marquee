@@ -170,7 +170,7 @@ svg.solid { fill: currentColor; stroke: none; }
 .g-preview .art { aspect-ratio: 16 / 9; border-radius: 10px; }
 .g-preview h2 { font: 900 52px/.95 var(--display); text-transform: uppercase; }
 .g-wrap { border: 1px solid var(--line); border-radius: 10px; overflow: auto; background: #121014; max-height: calc(100vh - 420px); min-height: 360px; position: relative; scrollbar-width: thin; }
-.g-grid { position: relative; display: grid; grid-template-columns: 220px max-content; }
+.g-grid { position: relative; display: grid; grid-template-columns: 220px max-content; width: max-content; min-width: 100%; }   /* as wide as the programmes, so the pinned channel column and times stay put however far you scroll */
 .g-corner, .g-chan { position: sticky; left: 0; z-index: 3; background: #121014; border-right: 1px solid var(--line); }
 .g-corner { top: 0; z-index: 5; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-bottom: 1px solid var(--line); }
 .g-times { position: sticky; top: 0; z-index: 4; height: 44px; display: flex; background: #121014; border-bottom: 1px solid var(--line); }
@@ -783,3 +783,7 @@ svg.solid { fill: currentColor; stroke: none; }
 .panel.off { display: none; }
 .cat-table { border: 1px solid var(--line); border-radius: 8px; }
 .cat-table thead th { position: sticky; top: 0; z-index: 1; background: var(--raised); }
+
+/* TV: room below the last row, so the remote can line every row up at the top of the screen (the last ones used to
+   stop short and leave the row above cut in half) */
+.tv #view > .page::after { content: ""; display: block; height: 45vh; }
