@@ -736,3 +736,24 @@ svg.solid { fill: currentColor; stroke: none; }
 /* Update download progress (Settings → App → Check for updates) */
 .upd-bar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.12); overflow: hidden; margin: 12px 0 4px; }
 .upd-bar > span { display: block; height: 100%; width: 0; background: var(--gold); transition: width .3s; }
+
+/* Filter dropdowns (chips() in components.js) */
+.pick { display: inline-flex; min-width: 0; }
+.pick-select { min-width: 200px; max-width: min(420px, 100%); }
+.filter-row .pick { flex: none; }
+
+/* Sports Live in the home city's colors (hometeams.js): --city-base is dark, --city-accent bright. */
+.city-theme { --accent: var(--city-accent); --gold: linear-gradient(180deg, color-mix(in srgb, var(--city-accent) 80%, #fff) 0%, var(--city-accent) 55%, color-mix(in srgb, var(--city-accent) 75%, #000) 100%); }
+.city-theme .page-head h1 { color: var(--city-accent); }
+.city-band { display: flex; flex-direction: column; gap: 18px; padding: 24px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--city-accent) 45%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--city-base) 92%, #000) 0%, color-mix(in srgb, var(--city-base) 70%, var(--city-accent) 12%) 100%); box-shadow: inset 0 3px 0 var(--city-accent); }
+.city-head h2 { margin: 2px 0 0; font-size: 40px; line-height: 1; text-transform: uppercase; color: var(--city-accent); }
+.city-head .eyebrow { color: color-mix(in srgb, var(--city-accent) 70%, #fff); }
+.city-teams { display: flex; flex-wrap: wrap; gap: 10px; }
+.city-team { display: inline-flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--city-accent) 35%, transparent); background: rgba(0,0,0,.35); color: var(--fg); font-weight: 700; }
+.city-team img { width: 36px; height: 36px; object-fit: contain; }
+.city-team small { color: var(--muted); font-weight: 600; }
+.city-team:hover, .city-team:focus-visible { border-color: var(--city-accent); }
+.city-team.on { background: var(--city-accent); color: var(--city-base); border-color: var(--city-accent); }
+.city-team.on small { color: inherit; opacity: .75; }
+.pick-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
