@@ -262,7 +262,8 @@ document.addEventListener('click', async (e) => {
   }
   if (d.remind || d.catchup || d.startover) {
     const [c, s] = (d.remind || d.catchup || d.startover).split('|');
-    const ch = C.byId.get(c); const p = (C.epg.get(c) || []).find((x) => x.s === +s);
+    // A scheduled game (ESPN) may have no guide listing on its channel: remind with the game's own time and title.
+    const ch = C.byId.get(c); const p = (C.epg.get(c) || []).find((x) => x.s === +s) || (d.remind && d.rtitle ? { s: +s, e: +d.rend || +s + 3 * 3600e3, t: d.rtitle } : null);
     if (!ch || !p) return;
     if (d.remind) {
       U.toggleReminder(c, p);

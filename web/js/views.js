@@ -11,7 +11,7 @@ import { movieInfo } from './meta.js';
 import { onDemand, row, discover, searchAll, MOVIE_ROWS, TV_ROWS, streamBase } from './library.js';
 import { T, loadTeams, loadScores, matchup, matchupArt, eventArt, sportIcon, GROUP_LEAGUE, GROUP_SPORT } from './teams.js';
 import { srv, listBase } from './server.js';
-import { cities, homeCity, cityTeams, cityTheme, isCityGame } from './hometeams.js';
+import { cities, homeCity, cityTeams, cityTheme, isCityGame, cityGames } from './hometeams.js';
 
 export const V = {
   movies: { cat: 'all', sort: 'added', q: '', mode: '', gsort: 'popularity.desc' },
@@ -338,8 +338,12 @@ export function renderSportsLive(v) {
   if (st.league !== 'all' && !leagueCounts.has(st.league)) st.league = 'all';
   // Home city: its teams' games go first, in their own section, and the page takes the team's colors.
   const city = homeCity(), teams = cityTeams(city), theme = teams.length ? cityTheme(teams) : null;
-  const allMine = teams.length ? all.filter((g) => isCityGame(g, teams) && g.e > Date.now()).sort((a, b) => (b.live - a.live) || a.s - b.s) : [];
-  const mineKeys = new Set(allMine.map((g) => g.key));
+  // Games come from the teams' ESPN schedules (the guide often has no listing for the provider's game channels),
+  // each with the channels that carry it; until ESPN answers, or without it, from the guide.
+  const guideMine = teams.length ? all.filter((g) => isCityGame(g, teams) && g.e > Date.now()) : [];
+  const espn = teams.length ? cityGames(teams, guideMine) : null;
+  const allMine = (espn || guideMine).slice().sort((a, b) => (b.live - a.live) || a.s - b.s);
+  const mineKeys = new Set(guideMine.map((g) => g.key));   // shown in the city section, so left out below
   const pickedTeam = teams.find((t) => t.name === st.team);
   const mine = pickedTeam ? allMine.filter((g) => isCityGame(g, [pickedTeam])) : allMine;
   const games = filterGames(bySport, { league: st.league, q: st.q }).filter((g) => !mineKeys.has(g.key));

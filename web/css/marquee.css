@@ -757,3 +757,4 @@ svg.solid { fill: currentColor; stroke: none; }
 .city-team.on { background: var(--city-accent); color: var(--city-base); border-color: var(--city-accent); }
 .city-team.on small { color: inherit; opacity: .75; }
 .pick-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.game.no-ch .game-sub { white-space: normal; }

@@ -174,6 +174,7 @@ async function sports(q, list) {
   if (q.has('replays')) return replays(q.get('replays'), q, list);
   if (q.has('teams')) return json(await teamsData());
   if (q.has('scores')) return json(await scores());
+  if (q.has('sched')) return json(await upcoming(q.get('sched')));
   return json({ error: 'Unknown request' }, 400);
 }
 
@@ -319,6 +320,38 @@ async function scores() {
   }));
   SC = { t: now(), d: { at: now(), games } };
   return SC.d;
+}
+/**
+ * Upcoming games for a few teams ("NFL:23,NHL:16"), from each team's ESPN schedule: the next two weeks plus any game
+ * still on, with the TV networks ESPN lists. Each team's schedule is kept for 3 hours.
+ */
+async function upcoming(spec) {
+  const out = [], seen = new Set();
+  await Promise.all(String(spec || '').split(',').slice(0, 12).map(async (one) => {
+    const i = one.lastIndexOf(':'), league = one.slice(0, i), id = one.slice(i + 1);
+    const path = ESPN[league]; if (!path || !/^\d+$/.test(id)) return;
+    const key = `n-next:${league}:${id}`;
+    let c = await idb.get(key);
+    if (!c || now() - c.t > 3 * 3600) {
+      try {
+        const j = await getJSON(`${ESPN_BASE}${path}/teams/${id}/schedule`);
+        const games = [];
+        for (const e of j.events || []) {
+          const ts = Math.floor(Date.parse(e.date) / 1000); if (!ts) continue;
+          const co = e.competitions?.[0] || {}, side = {};
+          for (const x of co.competitors || []) side[x.homeAway || 'home'] = [x.team?.displayName || '', x.team?.abbreviation || '', x.team?.logos?.[0]?.href || x.team?.logo || '', x.team?.color || '', String(x.team?.id || x.id || '')];
+          if (!side.home || !side.away) continue;
+          games.push({ id: String(e.id || ts), l: league, t: ts, home: side.home, away: side.away, st: co.status?.type?.state || e.status?.type?.state || 'pre', tv: [...new Set((co.broadcasts || []).map((b) => b.media?.shortName || b.names?.[0] || '').filter(Boolean))] });
+        }
+        c = { t: now(), games }; idb.set(key, c);
+      } catch { /* keep any older copy */ }
+    }
+    for (const g of c?.games || []) {
+      if (g.t < now() - 5 * 3600 || g.t > now() + 14 * 86400 || seen.has(g.id)) continue;
+      seen.add(g.id); out.push(g);
+    }
+  }));
+  return { games: out.sort((a, b) => a.t - b.t) };
 }
 const normTxt = (s) => String(s).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 const teamKeys = (t) => [...new Set([normTxt(t[1]), normTxt(t[2]), normTxt(t[3]), normTxt(`${t[4]} ${t[3]}`)].filter((x) => x.length >= 3))].sort((a, b) => b.length - a.length);
