@@ -4,7 +4,7 @@ import { configureNet, checkProxy } from './net.js';
 import { C, loadCatalog, loadMoreShows, showsListOf, loadGuide, applyGuide, addEventListings, visible, isSportsItem, nowNext, catFlags, expandLinks } from './catalog.js';
 import * as U from './user.js';
 import { V, renderHome, renderMovies, renderShows, renderLive, renderLocal, renderGuide, renderSportsLive, renderSportsVod, renderMyList, renderSearch, refreshPreview, liveList, guideChannels } from './views.js';
-import { D, S, renderDetail, renderWelcome, renderSetup, renderProfilePicker, renderSettings, programmeModal } from './pages.js';
+import { D, S, renderDetail, renderWelcome, renderSetup, renderProfilePicker, renderSettings, programmeModal, hubEditor } from './pages.js';
 import { P, openPlayer, closePlayer, playerKey, playerOpen, playerBack, openMultiview, closeMultiview, multiviewOpen, multiviewKey } from './player.js';
 import { openMenu, closeMenu, modal, closeModal, modalOpen, askPin } from './ui.js';
 import { showInfo } from './meta.js';
@@ -275,7 +275,7 @@ document.addEventListener('click', async (e) => {
     return openPlayer({ type: 'catchup', ch, prog: p }, {});
   }
   if (d.go) { location.hash = d.go; return; }
-  if (d.cityteam !== undefined) { V.sportsLive.team = V.sportsLive.team === d.cityteam ? '' : d.cityteam; return render({ keepScroll: true }); }
+  if (d.cityteam !== undefined) { V.local.team = V.local.team === d.cityteam ? '' : d.cityteam; return render({ keepScroll: true }); }
   if (d.gmore) {
     e.stopPropagation();
     const g = findGamesAll().find((x) => x.key === d.gmore); if (!g) return;
@@ -309,6 +309,7 @@ async function act(a, t, e) {
     case 'pick-epg': return $('#epgFileInput').click();
     case 'use-login': { const x = JSON.parse(d.x); U.settings.source = { type: 'xtream', ...x }; return renderWelcome(view, 'xtream'); }
     // Refresh List: the whole library again, then every TV page in the background.
+    case 'hub-edit': return hubEditor();
     case 'refresh': { if (await connect(U.settings.source, { force: true })) moreShowsInBackground(true); return; }
     case 'reload-guide': return guideInBackground(true);
     case 'logout-all': {
@@ -453,11 +454,10 @@ document.addEventListener('change', async (e) => {
     return;
   }
   if (t.dataset.chip) { t.setAttribute(t.dataset.chip, t.value); if (await setFilter({ ...t.dataset })) return; }
-  if (t.matches('[data-home-city]')) { U.data.homeCity = t.value; V.sportsLive.team = ''; U.saveData(); toast(t.value ? `Home city set to ${t.value}` : 'Home city cleared'); return render(); }
   if (t.matches('[data-gsort]')) { V[t.dataset.gsort].gsort = t.value; return render(); }
   if (t.matches('[data-sort]')) { const k = t.id.replace('Sort', ''); V[k].sort = t.value; return render(); }
   if (t.matches('[data-local-state]')) { V.local.state = t.value; const first = markets().find((m) => m.state === t.value); if (first) { U.data.localMarket = first.market; U.saveData(); } return render(); }
-  if (t.matches('[data-local-market]')) { U.data.localMarket = t.value; V.local.state = ''; U.saveData(); toast(`Local channels set to ${t.value}`); return render(); }
+  if (t.matches('[data-local-market]')) { U.data.localMarket = t.value; V.local.state = ''; V.local.team = ''; U.saveData(); toast(`Local channels set to ${t.value}`); return render(); }
   if (t.matches('[data-local-find]')) { const m = markets().find((x) => x.market.toLowerCase() === t.value.trim().toLowerCase()); if (m) { U.data.localMarket = m.market; V.local.state = ''; U.saveData(); toast(`Local channels set to ${m.market}`); render(); } else toast('Pick a city from the list'); return; }
 });
 const onFilter = debounce((t) => {

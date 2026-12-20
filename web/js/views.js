@@ -11,15 +11,15 @@ import { movieInfo } from './meta.js';
 import { onDemand, row, discover, searchAll, MOVIE_ROWS, TV_ROWS, streamBase } from './library.js';
 import { T, loadTeams, loadScores, matchup, matchupArt, eventArt, sportIcon, GROUP_LEAGUE, GROUP_SPORT } from './teams.js';
 import { srv, listBase } from './server.js';
-import { cities, homeCity, cityTeams, cityTheme, isCityGame, cityGames } from './hometeams.js';
+import { hubTeams, teamKey, cityTheme, isCityGame, cityGames } from './hometeams.js';
 
 export const V = {
   movies: { cat: 'all', sort: 'added', q: '', mode: '', gsort: 'popularity.desc' },
   shows: { cat: 'all', sort: 'added', q: '', mode: '', gsort: 'popularity.desc' },
   live: { cat: 'all', q: '' },
   guide: { cat: 'all', day: 0, offset: 0, sel: null },
-  sportsLive: { cat: 'all', q: '', when: 'live', sport: 'all', league: 'all', team: '' },
-  local: { state: '' },
+  sportsLive: { cat: 'all', q: '', when: 'live', sport: 'all', league: 'all' },
+  local: { state: '', team: '' },
   sportsVod: { cat: 'all', q: '', g: 'all' },
   search: { q: '' },
   heroI: 0,
@@ -336,29 +336,12 @@ export function renderSportsLive(v) {
   const bySport = filterGames(byWhen, { sport: st.sport });
   const leagueCounts = new Map(); for (const g of bySport) if (g.league) leagueCounts.set(g.league, (leagueCounts.get(g.league) || 0) + 1);
   if (st.league !== 'all' && !leagueCounts.has(st.league)) st.league = 'all';
-  // Home city: its teams' games go first, in their own section, and the page takes the team's colors.
-  const city = homeCity(), teams = cityTeams(city), theme = teams.length ? cityTheme(teams) : null;
-  // Games come from the teams' ESPN schedules (the guide often has no listing for the provider's game channels),
-  // each with the channels that carry it; until ESPN answers, or without it, from the guide.
-  const guideMine = teams.length ? all.filter((g) => isCityGame(g, teams) && g.e > Date.now()) : [];
-  const espn = teams.length ? cityGames(teams, guideMine) : null;
-  const allMine = (espn || guideMine).slice().sort((a, b) => (b.live - a.live) || a.s - b.s);
-  const mineKeys = new Set(guideMine.map((g) => g.key));   // shown in the city section, so left out below
-  const pickedTeam = teams.find((t) => t.name === st.team);
-  const mine = pickedTeam ? allMine.filter((g) => isCityGame(g, [pickedTeam])) : allMine;
-  const games = filterGames(bySport, { league: st.league, q: st.q }).filter((g) => !mineKeys.has(g.key));
+  const games = filterGames(bySport, { league: st.league, q: st.q });
   const liveN = all.filter((g) => g.live).length;
-  const cityPick = `<label class="sr" for="homeCity">Home city</label><select class="select" id="homeCity" data-home-city>${[['', T.ready ? 'Home city: none' : 'Home city…'], ...cities().map((c) => [c.city, c.city])].map(([val, l]) => `<option value="${esc(val)}"${val === city ? ' selected' : ''}>${esc(l)}</option>`).join('')}${city && !cities().some((c) => c.city === city) ? `<option value="${esc(city)}" selected>${esc(city)}</option>` : ''}</select>`;
-  const band = teams.length ? `<section class="city-band">
-      <div class="city-head"><span class="eyebrow">Home city</span><h2>${esc(city)}</h2></div>
-      <div class="city-teams">${teams.map((t) => `<button class="city-team${st.team === t.name ? ' on' : ''}" data-cityteam="${esc(t.name)}" aria-pressed="${st.team === t.name}" title="${esc(t.name)} · ${esc(t.league)}">${t.logo ? `<img src="${esc(imgSrc(t.logo))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<span>${esc(t.nick || t.name)}</span><small>${esc(t.league)}</small></button>`).join('')}</div>
-      ${mine.length ? `<div class="games">${mine.slice(0, 12).map(gameCard).join('')}</div>` : `<p class="muted" style="margin:0">No ${esc(pickedTeam ? pickedTeam.name : city)} games in the guide right now. They show up here as soon as the guide lists one.</p>`}
-    </section>` : '';
   const whens = [['live', 'Live now'], ['soon', 'Next 3 hours'], ['today', 'Today'], ['tomorrow', 'Tomorrow'], ['upcoming', 'Everything upcoming']];
   const pool = C.live.filter((c) => visible(c) && isSportsItem(c) && (st.cat === 'all' || c.cat === st.cat));
-  draw(v, `<div class="page${theme ? ' city-theme' : ''}"${theme ? ` style="--city-base:${esc(theme.base)};--city-accent:${esc(theme.accent)}"` : ''}>
-    ${pageHead('Sports Live', `${liveN} live now · ${all.length} games in the guide`, `${cityPick}<button class="btn small" data-act="multiview-games">${icon('grid4')}Watch 4 live games</button>`)}
-    ${band}
+  draw(v, `<div class="page">
+    ${pageHead('Sports Live', `${liveN} live now · ${all.length} games in the guide`, `<button class="btn small" data-act="multiview-games">${icon('grid4')}Watch 4 live games</button>`)}
     <div class="filters">
       <div class="filter-row"><span class="label">When</span>${chips(whens.map(([value, label]) => ({ value, label, n: filterGames(all, { when: value }).length })), st.when, 'data-set-swhen', 'When')}</div>
       <div class="filter-row"><span class="label">Sport</span>${chips([{ value: 'all', label: 'All sports', n: byWhen.length }, ...sportList.map(([s, n]) => ({ value: s, label: s, n, html: sportIcon(s) }))], st.sport, 'data-set-ssport', 'Sport')}</div>
@@ -377,6 +360,26 @@ export function renderSportsLive(v) {
 
 /* ---------- Local channels ---------- */
 const NET_TINT = { ABC: '#23252b', CBS: '#14315f', NBC: '#3b2a63', FOX: '#152a4a', CW: '#1f5a33', PBS: '#123f78', MyNetworkTV: '#1e3d73', Telemundo: '#6e1222', Univision: '#4a2370', 'UniMás': '#5a2a6e', ION: '#0d5560', Independent: '#3a3340' };
+/** The Local page's team section for a market: its teams, their next games with the channels that carry them. */
+function hubBand(cur) {
+  if (!T.ready) { loadTeams().then((t) => t.ready && refresh()); return { html: '', theme: null }; }
+  const teams = hubTeams(cur), theme = teams.length ? cityTheme(teams) : null;
+  const head = `<div class="city-head"><span class="eyebrow">Your teams</span><h2>${esc(cur.city)}</h2></div><button class="btn small" data-act="hub-edit">${icon('gear')}Edit teams</button>`;
+  if (!teams.length) return { theme, html: `<section class="city-band plain"><div class="city-top">${head}</div><p class="muted" style="margin:0">No teams picked for ${esc(cur.market)}. Choose Edit teams to add the ones you follow.</p></section>` };
+  // Games come from the teams' ESPN schedules (the guide often has no listing for the provider's game channels),
+  // each with the channels that carry it; without ESPN, from the guide.
+  if (Date.now() - T.scoresAt > 60e3) loadScores().then((g) => g.length && refresh());
+  const guideMine = findGamesAll().filter((g) => isCityGame(g, teams) && g.e > Date.now());
+  const all = (cityGames(teams, guideMine) || guideMine).slice().sort((a, b) => (b.live - a.live) || a.s - b.s);
+  const picked = teams.find((t) => teamKey(t) === V.local.team);
+  const games = picked ? all.filter((g) => isCityGame(g, [picked])) : all;
+  return { theme, html: `<section class="city-band">
+      <div class="city-top">${head}</div>
+      <div class="city-teams">${teams.map((t) => `<button class="city-team${V.local.team === teamKey(t) ? ' on' : ''}" data-cityteam="${esc(teamKey(t))}" aria-pressed="${V.local.team === teamKey(t)}" title="${esc(t.name)} · ${esc(t.league)}">${t.logo ? `<img src="${esc(imgSrc(t.logo))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<span>${esc(t.nick || t.name)}</span><small>${esc(t.league)}</small></button>`).join('')}</div>
+      ${games.length ? `<div class="games">${games.slice(0, 12).map(gameCard).join('')}</div>` : `<p class="muted" style="margin:0">No ${esc(picked ? picked.name : 'games for these teams')} in the next two weeks.</p>`}
+    </section>` };
+}
+
 export function renderLocal(v) {
   const ms = markets();
   if (!ms.length) { draw(v, `<div class="page">${pageHead('Local Channels')}${emptyState('No local stations found', 'Your provider\'s playlist has no local stations with a city and state in the name.')}</div>`); return; }
@@ -401,8 +404,9 @@ export function renderLocal(v) {
     </div>`;
   };
   const others = stateStations(cur.state, cur.market);
-  draw(v, `<div class="page">
-    ${pageHead('Local Channels', `${esc(cur.market)} · ${plural(list.length, 'station')}`)}
+  const hub = hubBand(cur);
+  draw(v, `<div class="page${hub.theme ? ' city-theme' : ''}"${hub.theme ? ` style="--city-base:${esc(hub.theme.base)};--city-accent:${esc(hub.theme.accent)}"` : ''}>
+    ${pageHead('Local', `${esc(cur.market)} · ${plural(list.length, 'station')}`)}
     <div class="market-pick">
       <label class="label" for="locState">State</label><select class="select" id="locState" data-local-state>${states.map((s) => `<option${s === state ? ' selected' : ''}>${s}</option>`).join('')}</select>
       <label class="label" for="locCity">City</label><select class="select" id="locCity" data-local-market>${inState.map((m) => `<option value="${esc(m.market)}"${m.market === cur.market ? ' selected' : ''}>${esc(m.city)} (${m.stations.length})</option>`).join('')}${state !== cur.state ? '<option value="" selected disabled>Choose a city</option>' : ''}</select>
@@ -410,6 +414,8 @@ export function renderLocal(v) {
       <input class="input" list="locAll" id="locFind" placeholder="Find your city" aria-label="Find your city" data-local-find style="width:240px">
       <datalist id="locAll">${ms.map((m) => `<option value="${esc(m.market)}"></option>`).join('')}</datalist>
     </div>
+    ${hub.html}
+    <div class="shelf-head"><h2>Local channels</h2><span class="count">${list.length}</span></div>
     <div class="nets">${list.map(card).join('')}</div>
     ${others.length ? `<section class="shelf"><div class="shelf-head"><h2>More in ${esc(cur.state)}</h2><span class="count">${others.length}</span></div><div class="chan-list" id="chanList"></div></section>` : ''}
   </div>`);
