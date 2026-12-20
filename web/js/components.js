@@ -177,6 +177,7 @@ export function gameCard(g) {
   const day0 = new Date(); day0.setHours(0, 0, 0, 0);
   const when = g.live ? '' : g.s < day0.getTime() + 86400e3 ? `Today ${fmtTime(g.s)}` : `${new Date(g.s).toLocaleDateString([], { weekday: 'short' })} ${fmtTime(g.s)}`;
   const main = g.channels[0];
+  if (!main) return gameCardNoChannel(g, when);
   const shown = g.channels.slice(0, 3), extra = g.channels.length - shown.length;
   const m = matchup(g.title, g.league);
   const score = m ? scoreFor(m) : null;
@@ -190,9 +191,22 @@ export function gameCard(g) {
     <div class="game-ch">${shown.map((c) => `<button class="ch-btn" data-play="${c.id}" title="Watch on ${esc(c.name)}">${logoBox(c)}<span>${esc(c.name)}</span></button>`).join('')}
       ${extra > 0 ? `<button class="ch-btn more" data-gmore="${esc(g.key)}">+${extra} more</button>` : ''}</div>
     <div class="row" style="gap:8px">
-      ${g.live ? `<button class="btn primary small" data-play="${main.id}">${solid.play}Watch</button>` : `<button class="btn small${hasReminder(main.id, g.s) ? ' on' : ''}" data-remind="${main.id}|${(C.epg.get(main.id) || []).find((x) => Math.abs(x.s - g.s) < 30 * 60e3)?.s ?? g.s}">${icon('bell')}${hasReminder(main.id, g.s) ? 'Reminder set' : 'Remind me'}</button>`}
+      ${g.live ? `<button class="btn primary small" data-play="${main.id}">${solid.play}Watch</button>` : `<button class="btn small${hasReminder(main.id, g.s) ? ' on' : ''}" data-rtitle="${esc(g.title)}" data-rend="${g.e}" data-remind="${main.id}|${(C.epg.get(main.id) || []).find((x) => Math.abs(x.s - g.s) < 30 * 60e3)?.s ?? g.s}">${icon('bell')}${hasReminder(main.id, g.s) ? 'Reminder set' : 'Remind me'}</button>`}
       <button class="btn small" data-prog="${main.id}|${(C.epg.get(main.id) || []).find((x) => Math.abs(x.s - g.s) < 30 * 60e3)?.s ?? g.s}">Details</button>
     </div>
+    </div>
+  </article>`;
+}
+
+/** A scheduled game (ESPN) that no channel in the list carries: when and where it airs, nothing to press. */
+function gameCardNoChannel(g, when) {
+  const m = matchup(g.title, g.league);
+  return `<article class="game no-ch">
+    ${m ? matchupArt(m, { sport: g.sport, live: g.live }) : eventArt(g.title, g.sport, { live: g.live })}
+    <div class="game-body">
+    <div class="game-top"><span class="eyebrow">${esc(g.league || g.sport)}</span><span class="game-when">${esc(g.live ? 'On now' : when)}</span></div>
+    <h3 class="game-title small">${esc(g.title)}</h3>
+    <div class="game-sub">${g.tv?.length ? `On ${esc(g.tv.join(', '))}. ` : ''}Not found in your channels; look in your provider's game channels (Live TV → Events).</div>
     </div>
   </article>`;
 }

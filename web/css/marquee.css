@@ -757,3 +757,15 @@ svg.solid { fill: currentColor; stroke: none; }
 .city-team.on { background: var(--city-accent); color: var(--city-base); border-color: var(--city-accent); }
 .city-team.on small { color: inherit; opacity: .75; }
 .pick-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.game.no-ch .game-sub { white-space: normal; }
+
+/* Local hub: team section header, and the Edit teams window */
+.city-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.city-band.plain { background: var(--surface); border-color: var(--line-2); box-shadow: none; }
+.hub-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; max-height: 46vh; overflow: auto; padding: 2px; }
+.hub-pick { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 10px; cursor: pointer; }
+.hub-pick:has(input:checked) { border-color: var(--accent); }
+.hub-pick input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+.hub-pick img { width: 28px; height: 28px; object-fit: contain; flex: none; }
+.hub-pick span { font-weight: 600; flex: 1; min-width: 0; }
+.hub-pick small { color: var(--muted); }

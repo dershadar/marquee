@@ -1,18 +1,18 @@
 // Detail pages, programme dialog, settings, sign-in and profile picker.
 import { draw } from './morph.js';
-import { $, esc, icon, solid, fmtTime, fmtDay, fmtDur, fmtDate, plural, saveError } from './util.js';
+import { $, esc, icon, solid, fmtTime, fmtDay, fmtDur, fmtDate, plural, saveError, toast } from './util.js';
 import { imgSrc, net } from './net.js';
 import { C, catName, catFlags, nowNext, canCatchup, sniffXtream, expandLinks } from './catalog.js';
 import { settings, data, isFav, inAnyList, progress, pct, hasReminder, getProfiles, currentProfile, pinSet, isUnlocked } from './user.js';
 import { art, shelf, emptyState } from './components.js';
 import { movieInfo, showInfo, similar } from './meta.js';
-import { modal } from './ui.js';
+import { modal, closeModal } from './ui.js';
 import { focusLikeRemote, enterMovesOn } from './spatial.js';
 import { G } from './guidesrv.js';
 import { onDemand, toItem, remember } from './library.js';
 import { detailAvail } from './avail.js';
 import { APP_VERSION } from './native/version.js';
-import { cities, homeCity, cityTeams } from './hometeams.js';
+import { hubMarket, hubTeams, autoTeams, allTeams, homeOf, teamKey, hubColorsFrom, saveHub } from './hometeams.js';
 import { T, loadTeams } from './teams.js';
 
 export const D = { id: null, season: null, info: null };
@@ -286,14 +286,47 @@ function storageLine() {
 }
 /* ---------- Settings ---------- */
 export const S = { catKind: 'live', catQ: '' };
-/** Settings → Sports: the home city (hometeams.js). Cities come from the ESPN team list, loaded on first view. */
-function homeCityPicker() {
-  if (!T.ready) loadTeams().then((x) => x.ready && dispatchEvent(new CustomEvent('mq:render')));
-  const c = homeCity(), list = cities();
-  const opts = [['', T.ready ? 'None' : 'Loading teams…'], ...list.map((x) => [x.city, x.city])];
-  if (c && !list.some((x) => x.city === c)) opts.push([c, c]);
-  const teams = c && T.ready ? cityTeams(c).map((x) => x.nick || x.name).join(', ') : '';
-  return `<div class="row"><label class="sr" for="sHomeCity">Home city</label><select class="select" id="sHomeCity" data-home-city>${opts.map(([v, l]) => `<option value="${esc(v)}"${v === c ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>${teams ? `<span class="muted">${esc(teams)}</span>` : ''}</div>`;
+/**
+ * Local → Edit teams: tick the teams to show for this market, add any other team, and pick whose colors the page
+ * takes. Saved per market and profile (data.hub); "Use automatic picks" goes back to the city-and-state choice.
+ */
+export function hubEditor() {
+  const m = hubMarket();
+  if (!m || !T.ready) return;
+  const current = hubTeams(m), auto = autoTeams(m);
+  const pool = [...current];
+  for (const t of [...auto, ...allTeams().filter((x) => homeOf(x)?.[0] === m.state)]) if (!pool.includes(t)) pool.push(t);
+  const on = new Set(current.map(teamKey));
+  const box = (t, checked = on.has(teamKey(t))) => `<label class="hub-pick"><input type="checkbox" value="${esc(teamKey(t))}"${checked ? ' checked' : ''}>${t.logo ? `<img src="${esc(imgSrc(t.logo))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<span>${esc(t.name)}</span><small>${esc(t.league)}</small></label>`;
+  const boxes = () => [...document.querySelectorAll('#hubList input')];
+  const checked = () => boxes().filter((i) => i.checked);
+  const drawColors = (sel) => {
+    const list = checked().map((i) => T.teams.find((t) => teamKey(t) === i.value)).filter(Boolean);
+    $('#hubColors').innerHTML = list.map((t) => `<option value="${esc(teamKey(t))}"${teamKey(t) === sel ? ' selected' : ''}>${esc(t.name)}</option>`).join('');
+  };
+  const everyone = allTeams();
+  modal(`<span class="eyebrow">Local</span><h2>Your teams for ${esc(m.market)}</h2>
+    <p class="muted">Their games go at the top of Local, with the channels that carry them. The list starts with ${esc(m.city)}'s teams and the rest of ${esc(m.state)} for leagues the city has no team in.</p>
+    <div class="hub-list" id="hubList">${pool.map((t) => box(t)).join('')}</div>
+    <div class="row"><label class="sr" for="hubAdd">Add a team</label><input class="input" id="hubAdd" list="hubAll" placeholder="Add a team, e.g. Ohio State or Yankees" style="flex:1;min-width:0">
+      <datalist id="hubAll">${everyone.map((t) => `<option value="${esc(t.name)} (${esc(t.league)})"></option>`).join('')}</datalist><button class="btn small" type="button" id="hubAddBtn">${icon('plus')}Add</button></div>
+    <div class="row"><label class="label" for="hubColors">Colors from</label><select class="select" id="hubColors"></select></div>
+    <div class="row"><button class="btn primary" type="button" id="hubSave">Save</button><button class="btn" type="button" id="hubAuto">Use automatic picks</button><button class="btn" type="button" data-close>Cancel</button></div>`, { wide: true });
+  drawColors(hubColorsFrom(m) || (current[0] && teamKey(current[0])));
+  $('#hubList').addEventListener('change', () => drawColors($('#hubColors').value));
+  const add = () => {
+    const v = $('#hubAdd').value.trim(); if (!v) return;
+    const t = everyone.find((x) => `${x.name} (${x.league})`.toLowerCase() === v.toLowerCase()) || everyone.find((x) => x.name.toLowerCase() === v.toLowerCase());
+    if (!t) { toast('Pick a team from the list'); return; }
+    const k = teamKey(t), have = boxes().find((i) => i.value === k);
+    if (have) have.checked = true; else $('#hubList').insertAdjacentHTML('beforeend', box(t, true));
+    $('#hubAdd').value = ''; drawColors($('#hubColors').value);
+  };
+  $('#hubAddBtn').addEventListener('click', add);
+  $('#hubAdd').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+  const done = (msg) => { closeModal(); toast(msg); dispatchEvent(new CustomEvent('mq:render')); };
+  $('#hubSave').addEventListener('click', () => { saveHub(m, { teams: checked().map((i) => i.value), colors: $('#hubColors').value }); done('Your teams are saved'); });
+  $('#hubAuto').addEventListener('click', () => { saveHub(m, { teams: null }); done(`Back to the automatic picks for ${m.city}`); });
 }
 
 export function renderSettings(v) {
@@ -362,11 +395,6 @@ export function renderSettings(v) {
       <p>How big menus, rows and text look on this TV.</p>
       <div class="row"><div class="seg">${[['small', 'Smaller'], ['medium', 'Standard'], ['large', 'Larger']].map(([k, l]) => `<button data-act="tv-size" data-size="${k}" aria-pressed="${window.MQ_TV_SIZE === k}">${l}</button>`).join('')}</div></div>
     </section>` : ''}
-
-    <section class="panel"><h2>Sports</h2>
-      <p>Pick your home city. Sports Live then shows its teams' games first, in the colors of its best-known team.</p>
-      ${homeCityPicker()}
-    </section>
 
     <section class="panel"><h2>Playback</h2>
       <label class="row"><input type="checkbox" data-setting="preferHls"${settings.preferHls ? ' checked' : ''} style="accent-color:var(--accent);width:18px;height:18px"> Prefer HLS for live channels (smoother on shared hosting; allows pause and rewind)</label>
