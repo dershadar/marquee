@@ -404,7 +404,9 @@ svg.solid { fill: currentColor; stroke: none; }
   body { overflow: auto; }
   .app { flex-direction: column; }
   .rail { position: fixed; z-index: 50; left: 0; right: 0; bottom: 0; top: auto; width: auto; flex-direction: row; padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); border-right: 0; border-top: 1px solid var(--line); overflow-x: auto; }
-  .rail-logo, .rail-profile { display: none; }
+  .rail-logo { display: none; }
+  /* The profile button is the way into Settings: it stays at the right end of the bottom bar. */
+  .rail-profile { order: 2; position: sticky; right: 0; align-self: center; margin: 0 0 0 auto; width: 40px; height: 40px; box-shadow: -10px 0 12px var(--rail); }
   .rail-items { flex-direction: row; }
   .rail-item { width: 76px; flex: none; font-size: 11px; padding: 7px 2px; }
   .main { padding-bottom: 80px; }

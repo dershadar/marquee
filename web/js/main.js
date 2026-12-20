@@ -403,6 +403,18 @@ document.addEventListener('submit', async (e) => {
     f.reset(); return toast('Password changed. Other devices were signed out.');
   }
   if (f.id === 'connForm') { U.settings.proxyMode = $('#sProxy').value; U.settings.proxyKey = $('#sKey').value; U.saveSettings(); configureNet(U.settings); await checkProxy(); toast('Connection saved'); return render({ keepScroll: true }); }
+  if (f.id === 'linkForm') {
+    // Switch to another M3U link from Settings. The current library stays if the new link doesn't load.
+    const url = $('#sLink').value.trim(), cur = U.settings.source || {};
+    if (!/^https?:\/\//i.test(url)) return toast('Paste a link that starts with http:// or https://');
+    if (cur.type === 'm3u' && url === cur.url) return toast('That is the link you are using now');
+    const urls = expandLinks(url);
+    U.settings.noAuto = false; U.saveSettings();
+    if (await connect({ type: 'm3u', url, ...(urls ? { urls } : {}), epgUrl: cur.type === 'm3u' ? cur.epgUrl || '' : '' }, { force: true, tab: 'm3u' })) return toast('Switched to the new link');
+    // It failed (connect showed why): put the current sign-in back, opening the library saved for it.
+    await loadCatalog(cur, { allowStale: true }).catch(() => {}); hydrate();
+    return;
+  }
   if (f.id === 'epgForm') { U.settings.source.epgUrl = $('#sEpg').value.trim(); U.saveSettings(); return guideInBackground(true); }
 });
 document.addEventListener('change', async (e) => {
