@@ -732,3 +732,7 @@ svg.solid { fill: currentColor; stroke: none; }
 }
 .p-about .dotsep::before { content: "·"; color: var(--dim); }
 .p-about .ab-prog .mini-bar, .p-about .mini-bar { margin-top: 0; }
+
+/* Update download progress (Settings → App → Check for updates) */
+.upd-bar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.12); overflow: hidden; margin: 12px 0 4px; }
+.upd-bar > span { display: block; height: 100%; width: 0; background: var(--gold); transition: width .3s; }

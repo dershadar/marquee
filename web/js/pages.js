@@ -11,6 +11,7 @@ import { focusLikeRemote, enterMovesOn } from './spatial.js';
 import { G } from './guidesrv.js';
 import { onDemand, toItem, remember } from './library.js';
 import { detailAvail } from './avail.js';
+import { APP_VERSION } from './native/version.js';
 
 export const D = { id: null, season: null, info: null };
 const acctUser = (src) => { const m = (src?.urls?.[0] || src?.url || '').match(/\/api\/list\/([^/]+)\//); return m ? decodeURIComponent(m[1]) : ''; };
@@ -364,6 +365,12 @@ export function renderSettings(v) {
         <div class="field"><label for="sKey">Proxy key${net.proxy.keyRequired ? ' (required)' : ''}</label><input class="input" id="sKey" type="password" value="${esc(settings.proxyKey)}" autocomplete="off"></div>
         <button class="btn small" type="submit" style="align-self:end">Save</button>
       </form>
+    </section>
+
+    <section class="panel"><h2>App</h2>
+      <div class="stats"><span>Version <b>${esc(APP_VERSION)}</b></span>${window.MQ_NATIVE ? `<span>Platform <b>${window.MQ_NATIVE === 'android' ? (window.MQ_TV ? 'Android TV' : 'Android') : 'Windows'}</b></span>` : ''}</div>
+      ${window.MQ_NATIVE ? `<p>${window.MQ_NATIVE === 'android' ? 'Updates download from GitHub and install straight from here.' : 'Updates download from GitHub.'}</p>
+      <div class="row"><button class="btn small" data-act="check-update">Check for updates</button></div>` : ''}
     </section>
 
     ${window.MQ_NATIVE ? `<section class="panel"><h2>Exit</h2>
