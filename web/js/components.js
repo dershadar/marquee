@@ -40,7 +40,7 @@ export function tile(item, { sub, wideArt, href } = {}) {
     const show = item.type === 'episode' ? C.byId.get(item.show) : null;
     const pr = progress(item.id);
     const label = show ? show.title : item.title;
-    return `<button class="tile" data-${item.type === 'episode' ? 'resume' : 'play'}="${item.id}">
+    return `<button class="tile" data-${item.type === 'episode' ? 'resume' : item.type === 'show' ? 'open' : 'play'}="${item.id}">
       <span style="position:relative;display:block">${art(show || item, { wide: true, src: item.still || item.backdrop || (show || item).logo, label })}
         <span class="bar-b"><i style="width:${pct(item.id)}%"></i></span>
         ${pr && !pr.done ? `<span class="tag-br">${Math.max(1, Math.round((pr.d - pr.t) / 60))} min left</span>` : ''}</span>
@@ -61,16 +61,18 @@ export function tile(item, { sub, wideArt, href } = {}) {
 const ROWS = new Map(); let rowSeq = 0;
 const PAGE = 24;
 export const resetRows = () => ROWS.clear();
-const rowTile = (r, x) => (r.uniform ? card(x) : tile(x, { sub: r.sub, wideArt: x._wide }));
+// A row is drawn one shape throughout: in a row of wide tiles (episodes, channels) a movie or show gets wide art too,
+// or its poster would stand twice as tall as everything beside it.
+const rowTile = (r, x) => (r.uniform ? card(x) : tile(x, { sub: r.sub, wideArt: x._wide || (r.wide && x.type !== 'live') }));
 /**
  * A titled row. Shows 24 items, adds more as you slide right, has arrow buttons, and a label
  * under the row with the category and which items you're looking at.
  */
 export function shelf(title, items, { more, count = true, extra = '', sub, label, uniform = false } = {}) {
   if (!items?.length) return '';
-  const wide = uniform || items[0].type === 'live' || items[0].type === 'episode' || items[0]._wide;
+  const wide = uniform || items[0].type === 'live' || items.some((x) => x.type === 'episode') || items[0]._wide;
   const id = `row${++rowSeq}`;
-  const r = { items, sub, uniform, shown: Math.min(PAGE, items.length), label: label ?? title };
+  const r = { items, sub, uniform, wide, shown: Math.min(PAGE, items.length), label: label ?? title };
   ROWS.set(id, r);
   return `<section class="shelf" data-row="${id}">
     <div class="shelf-head"><h2>${esc(title)}</h2>${extra}${count ? `<span class="count">${items.length.toLocaleString()}</span>` : ''}
