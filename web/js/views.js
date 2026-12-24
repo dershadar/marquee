@@ -8,7 +8,7 @@ import { art, logoBox, tile, shelf, chanRow, chunked, chips, emptyState, gameCar
 import { findGamesAll, filterGames } from './sports.js';
 import { markets, currentMarket, marketStations, stateStations, myLocalChannels } from './locals.js';
 import { movieInfo } from './meta.js';
-import { onDemand, row, discover, similar, searchAll, MOVIE_ROWS, TV_ROWS, NETWORKS, streamBase } from './library.js';
+import { onDemand, row, discover, similar, searchAll, MOVIE_ROWS, TV_ROWS, NETWORKS, EXTRA_GENRES, streamBase } from './library.js';
 import { T, loadTeams, loadScores, matchup, matchupArt, eventArt, sportIcon, GROUP_LEAGUE, GROUP_SPORT } from './teams.js';
 import { srv, listBase } from './server.js';
 import { hubTeams, teamKey, cityTheme, isCityGame, cityGames } from './hometeams.js';
@@ -170,19 +170,19 @@ function renderLibrary(v, kind) {
   const st = V[key];
   // Rows' "See all" links open the page already filtered: #shows/net:213, #movies/g:28.
   const arg = decodeURIComponent(location.hash).split('/')[1] || '';
-  if (/^(net|g):\d+$/.test(arg)) {
+  if (/^(net:\d+|g:(\d+|anime|japan))$/.test(arg)) {
     const [k, id] = arg.split(':');
     Object.assign(st, { mode: 'featured', genre: k === 'g' ? id : '', net: k === 'net' ? id : '', q: '' });
     history.replaceState(null, '', '#' + key);
   }
   const od = onDemand();
   const providerCount = (isMovie ? C.movies : C.shows).filter((x) => visible(x) && !C.cats.get(x.cat)?.sportsVod).length;
-  // The provider's own titles come first, like other IPTV apps; Discover (TMDB's rows, genres and networks) is a pick away.
-  const mode = od ? (st.mode || (providerCount ? 'provider' : 'featured')) : 'provider';
+  // Discover (TMDB's rows, genres and networks) opens first; the provider's own titles are a pick away.
+  const mode = od ? (st.mode || 'featured') : 'provider';
   const filtered = mode === 'featured' && (st.genre || st.net);
   const netWord = isMovie ? 'Streaming on' : 'Network';
-  const picks = od ? chips([...(providerCount ? [{ value: 'provider', label: 'From your provider', n: providerCount }] : []), { value: 'featured', label: 'Discover' }], mode, `data-mode-${key}`, 'Show')
-    + chips([{ value: '', label: 'All genres' }, ...GENRES[tk].map(([id, n]) => ({ value: id, label: n }))], st.genre || '', `data-genre-${key}`, 'Genre')
+  const picks = od ? chips([{ value: 'featured', label: 'Discover' }, ...(providerCount ? [{ value: 'provider', label: 'From your provider', n: providerCount }] : [])], mode, `data-mode-${key}`, 'Show')
+    + chips([{ value: '', label: 'All genres' }, ...EXTRA_GENRES[tk].map(([id, n]) => ({ value: id, label: n })), ...GENRES[tk].map(([id, n]) => ({ value: id, label: n }))], st.genre || '', `data-genre-${key}`, 'Genre')
     + chips([{ value: '', label: isMovie ? 'All services' : 'All networks' }, ...NETWORKS[tk].map(([id, n]) => ({ value: id, label: n }))], st.net || '', `data-net-${key}`, netWord) : '';
   const searching = od && st.q.trim().length > 1;
   const sortSel = mode === 'provider' ? sortSelect(key + 'Sort', st.sort) : filtered ? `<label class="sr" for="${key}GSort">Sort</label><select class="select" id="${key}GSort" data-gsort="${key}">${[['popularity.desc', 'Popular'], ['vote_average.desc', 'Top rated'], [isMovie ? 'primary_release_date.desc' : 'first_air_date.desc', 'Newest']].map(([val, l]) => `<option value="${val}"${(st.gsort || 'popularity.desc') === val ? ' selected' : ''}>${l}</option>`).join('')}</select>` : '';
@@ -228,6 +228,7 @@ function renderLibrary(v, kind) {
     ${providerCount ? shelf(isMovie ? 'New from your provider' : 'New episodes from your provider', sortItems((isMovie ? C.movies : C.shows).filter((x) => visible(x) && !C.cats.get(x.cat)?.sportsVod), 'added').slice(0, 30), { count: false }) : ''}
     ${std[0]}${fresh}${because.join('')}${std.slice(1, 2).join('')}
     ${nets.map(([id]) => asyncShelf(`row-${key}-n${id}`, `Popular on ${net(id)}`, async () => (await discover(tk, { net: id })).items, `#${key}/net:${id}`)).join('')}
+    ${EXTRA_GENRES[tk].slice(0, isMovie ? 2 : 1).map(([gid, name]) => asyncShelf(`row-${key}-${gid}`, name, async () => (await discover(tk, { genre: gid, page: pageOf(key + gid, 3) })).items, `#${key}/g:${gid}`)).join('')}
     ${std.slice(2).join('')}${gems}
     ${gens.map(([gid, name]) => asyncShelf(`row-${key}-g${gid}`, name, async () => (await discover(tk, { genre: gid, page: pageOf(key + 'gp' + gid, 3) })).items, `#${key}/g:${gid}`)).join('')}
   </div>`);

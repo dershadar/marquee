@@ -29,7 +29,7 @@ export function toItem(r, kind) {
     title: r.title || r.name || 'Untitled', name: r.title || r.name || '',
     year: +String(r.release_date || r.first_air_date || '').slice(0, 4) || 0,
     logo: img(r.poster_path, 'w342'), backdrop: img(r.backdrop_path, 'w1280'),
-    rating: r.vote_average ? +r.vote_average.toFixed(1) : 0, plot: r.overview || '', genreIds: r.genre_ids || [],
+    rating: r.vote_average ? +r.vote_average.toFixed(1) : 0, plot: r.overview || '', genreIds: r.genre_ids || [], lang: r.original_language || '',
     cat: isTv ? 'series:tmdb' : 'movie:tmdb', added: 0,
   };
   C.byId.set(id, it);
@@ -97,15 +97,22 @@ const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 1
 export function discover(kind, { genre = '', net = '', page = 1, sort = 'popularity.desc', recent = 0, votes, maxVotes, lang } = {}) {
   const tv = kind === 'tv', date = tv ? 'first_air_date' : 'primary_release_date';
   const p = { page, sort_by: sort, include_adult: 'false', 'vote_count.gte': votes ?? (sort === 'vote_average.desc' ? 300 : recent ? 5 : 20) };
-  if (genre) p.with_genres = genre;
+  // Anime and Japanese live action are categories of their own: anime is Japanese animation, and plain
+  // Animation leaves it out (TMDB can't exclude a language, so those are dropped from the results).
+  if (genre === 'anime') Object.assign(p, { with_genres: 16, with_original_language: 'ja' });
+  else if (genre === 'japan') Object.assign(p, { with_original_language: 'ja', without_genres: 16, 'vote_count.gte': Math.max(150, p['vote_count.gte']) });
+  else if (genre) p.with_genres = genre;
   if (lang) p.with_original_language = lang;
   if (maxVotes) p['vote_count.lte'] = maxVotes;
   if (net && tv) p.with_networks = net;
   if (net && !tv) Object.assign(p, { with_watch_providers: net, watch_region: 'US', with_watch_monetization_types: 'flatrate|free|ads' });
   if (sort.startsWith(date) || recent) p[date + '.lte'] = today();
   if (recent) p[date + '.gte'] = daysAgo(recent);
-  return row(kind, `/discover/${kind}`, p);
+  const res = row(kind, `/discover/${kind}`, p);
+  return String(genre) === '16' ? res.then((r) => ({ ...r, items: r.items.filter((x) => x.lang !== 'ja') })) : res;
 }
+/** The two categories that aren't TMDB genres. */
+export const EXTRA_GENRES = { movie: [['anime', 'Anime'], ['japan', 'Japanese movies']], tv: [['anime', 'Anime'], ['japan', 'Japanese dramas']] };
 /** Titles like one the viewer watched. */
 export const similar = (kind, tmdbId) => row(kind, `/${kind}/${tmdbId}/recommendations`);
 export async function searchAll(q, page = 1) {
