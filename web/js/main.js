@@ -200,8 +200,13 @@ function pickChannel(cb) {
 /** Applies a filter picked in a dropdown (see chips() in components.js). Returns true when d named one. */
 async function setFilter(d) {
   if (d.setMovies !== undefined) { V.movies.cat = d.setMovies; render(); return true; }
-  if (d.modeMovies !== undefined) { V.movies.mode = d.modeMovies; render(); return true; }
-  if (d.modeShows !== undefined) { V.shows.mode = d.modeShows; render(); return true; }
+  for (const k of ['movies', 'shows']) {
+    const K = k[0].toUpperCase() + k.slice(1);
+    // Picking a genre or network opens Discover filtered by it; going back to the provider's titles clears both.
+    if (d['mode' + K] !== undefined) { Object.assign(V[k], { mode: d['mode' + K] }, d['mode' + K] === 'provider' ? { genre: '', net: '' } : {}); render(); return true; }
+    if (d['genre' + K] !== undefined) { Object.assign(V[k], { mode: 'featured', genre: d['genre' + K] }); render({ keepScroll: true }); return true; }
+    if (d['net' + K] !== undefined) { Object.assign(V[k], { mode: 'featured', net: d['net' + K] }); render({ keepScroll: true }); return true; }
+  }
   if (d.setShows !== undefined) { V.shows.cat = d.setShows; render(); return true; }
   if (d.setLive !== undefined) { V.live.cat = d.setLive; render(); return true; }
   if (d.setSlive !== undefined) { V.sportsLive.cat = d.setSlive; render({ keepScroll: true }); return true; }

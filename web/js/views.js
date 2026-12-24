@@ -8,14 +8,14 @@ import { art, logoBox, tile, shelf, chanRow, chunked, chips, emptyState, gameCar
 import { findGamesAll, filterGames } from './sports.js';
 import { markets, currentMarket, marketStations, stateStations, myLocalChannels } from './locals.js';
 import { movieInfo } from './meta.js';
-import { onDemand, row, discover, searchAll, MOVIE_ROWS, TV_ROWS, streamBase } from './library.js';
+import { onDemand, row, discover, similar, searchAll, MOVIE_ROWS, TV_ROWS, NETWORKS, streamBase } from './library.js';
 import { T, loadTeams, loadScores, matchup, matchupArt, eventArt, sportIcon, GROUP_LEAGUE, GROUP_SPORT } from './teams.js';
 import { srv, listBase } from './server.js';
 import { hubTeams, teamKey, cityTheme, isCityGame, cityGames } from './hometeams.js';
 
 export const V = {
-  movies: { cat: 'all', sort: 'added', q: '', mode: '', gsort: 'popularity.desc' },
-  shows: { cat: 'all', sort: 'added', q: '', mode: '', gsort: 'popularity.desc' },
+  movies: { cat: 'all', sort: 'added', q: '', mode: '', gsort: 'popularity.desc', genre: '', net: '' },
+  shows: { cat: 'all', sort: 'added', q: '', mode: '', gsort: 'popularity.desc', genre: '', net: '' },
   live: { cat: 'all', q: '' },
   guide: { cat: 'all', day: 0, offset: 0, sel: null },
   sportsLive: { cat: 'all', q: '', when: 'live', sport: 'all', league: 'all' },
@@ -151,20 +151,45 @@ function providerGrid(v, kind, st, key, isMovie) {
   return { list, pick: chips([{ value: 'all', label: 'All', n: pool.filter(visible).length }, ...cats.map((c) => ({ value: c.key, label: c.name, n: c.count }))], st.cat, `data-set-${key}`, 'Category'), html: `
     ${list.length ? '<div class="grid" id="grid"></div>' : emptyState('Nothing here', st.q ? 'No titles match that filter.' : 'Your provider has no titles in this category.')}` };
 }
+// Each visit to the app deals a different mix of Discover rows (genres, networks, pages of the classics), so the
+// pages don't look the same every time. The mix holds for the session, so going back to a page keeps its rows.
+let seed = (Math.random() * 2 ** 31) | 0;
+const rand = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+const DEAL = {};
+const dealt = (key, list, n) => (DEAL[key] ||= [...list].map((x) => [rand(), x]).sort((p, q) => p[0] - q[0]).slice(0, n).map((p) => p[1]));
+const pageOf = (key, max) => (DEAL[key] ||= 1 + Math.floor(rand() * max));
+/** The last few on-demand or matched titles the viewer watched, for "Because you watched" rows. */
+function watchedSeeds(type) {
+  const ids = [...Object.entries(data.progress).sort((p, q) => q[1].ts - p[1].ts).map(([id, p]) => p.show || id), ...data.history.map((h) => h.id)];
+  const out = [];
+  for (const id of ids) { const it = C.byId.get(id); if (it?.type === type && it.tmdbId && !out.includes(it)) out.push(it); if (out.length >= 2) break; }
+  return out;
+}
 function renderLibrary(v, kind) {
   const isMovie = kind === 'movie', key = isMovie ? 'movies' : 'shows', tk = isMovie ? 'movie' : 'tv';
   const st = V[key];
+  // Rows' "See all" links open the page already filtered: #shows/net:213, #movies/g:28.
+  const arg = decodeURIComponent(location.hash).split('/')[1] || '';
+  if (/^(net|g):\d+$/.test(arg)) {
+    const [k, id] = arg.split(':');
+    Object.assign(st, { mode: 'featured', genre: k === 'g' ? id : '', net: k === 'net' ? id : '', q: '' });
+    history.replaceState(null, '', '#' + key);
+  }
   const od = onDemand();
   const providerCount = (isMovie ? C.movies : C.shows).filter((x) => visible(x) && !C.cats.get(x.cat)?.sportsVod).length;
-  // The provider's own titles come first, like other IPTV apps; TMDB's Featured and genre rows are a tap away.
+  // The provider's own titles come first, like other IPTV apps; Discover (TMDB's rows, genres and networks) is a pick away.
   const mode = od ? (st.mode || (providerCount ? 'provider' : 'featured')) : 'provider';
-  const modeChips = od ? chips([...(providerCount ? [{ value: 'provider', label: 'From your provider', n: providerCount }] : []), { value: 'featured', label: 'Featured' }, ...GENRES[tk].map(([id, n]) => ({ value: 'g:' + id, label: n }))], mode, `data-mode-${key}`, 'Show') : '';
+  const filtered = mode === 'featured' && (st.genre || st.net);
+  const netWord = isMovie ? 'Streaming on' : 'Network';
+  const picks = od ? chips([...(providerCount ? [{ value: 'provider', label: 'From your provider', n: providerCount }] : []), { value: 'featured', label: 'Discover' }], mode, `data-mode-${key}`, 'Show')
+    + chips([{ value: '', label: 'All genres' }, ...GENRES[tk].map(([id, n]) => ({ value: id, label: n }))], st.genre || '', `data-genre-${key}`, 'Genre')
+    + chips([{ value: '', label: isMovie ? 'All services' : 'All networks' }, ...NETWORKS[tk].map(([id, n]) => ({ value: id, label: n }))], st.net || '', `data-net-${key}`, netWord) : '';
   const searching = od && st.q.trim().length > 1;
-  const sortSel = mode === 'provider' ? sortSelect(key + 'Sort', st.sort) : mode.startsWith('g:') ? `<label class="sr" for="${key}GSort">Sort</label><select class="select" id="${key}GSort" data-gsort="${key}">${[['popularity.desc', 'Popular'], ['vote_average.desc', 'Top rated'], [isMovie ? 'primary_release_date.desc' : 'first_air_date.desc', 'Newest']].map(([val, l]) => `<option value="${val}"${(st.gsort || 'popularity.desc') === val ? ' selected' : ''}>${l}</option>`).join('')}</select>` : '';
+  const sortSel = mode === 'provider' ? sortSelect(key + 'Sort', st.sort) : filtered ? `<label class="sr" for="${key}GSort">Sort</label><select class="select" id="${key}GSort" data-gsort="${key}">${[['popularity.desc', 'Popular'], ['vote_average.desc', 'Top rated'], [isMovie ? 'primary_release_date.desc' : 'first_air_date.desc', 'Newest']].map(([val, l]) => `<option value="${val}"${(st.gsort || 'popularity.desc') === val ? ' selected' : ''}>${l}</option>`).join('')}</select>` : '';
   const head = pageHead(isMovie ? 'Movies' : 'TV Shows', od && mode !== 'provider' ? (isMovie ? 'Every movie, ready to play' : 'Every series, every season') : plural(providerCount, isMovie ? 'title' : 'show'),
     `<input class="input search-input" type="search" placeholder="${od ? `Search all ${isMovie ? 'movies' : 'TV shows'}` : `Filter ${isMovie ? 'movies' : 'shows'}`}" value="${esc(st.q)}" data-filter="${key}" aria-label="Search">${sortSel}`);
   if (searching) {
-    draw(v, `<div class="page">${head}${modeChips}<div class="grid" id="grid">${skeleton(14)}</div></div>`);
+    draw(v, `<div class="page">${head}<div class="pick-row">${picks}</div><div class="grid" id="grid">${skeleton(14)}</div></div>`);
     const q = st.q;
     searchAll(q).then((items) => {
       if (V[key].q !== q || !$('#grid')) return;
@@ -175,32 +200,42 @@ function renderLibrary(v, kind) {
   }
   if (mode === 'provider') {
     const { list, pick, html } = providerGrid(v, isMovie ? 'movie' : 'series', st, key, isMovie);
-    draw(v, `<div class="page">${head}<div class="pick-row">${modeChips}${pick}</div>${html}</div>`);
+    draw(v, `<div class="page">${head}<div class="pick-row">${picks}${pick}</div>${html}</div>`);
     if (list.length) chunked($('#grid'), list, (x) => tile(x));
     return;
   }
-  if (mode.startsWith('g:')) {
-    const gid = mode.slice(2);
-    draw(v, `<div class="page">${head}${modeChips}<div class="grid" id="grid">${skeleton(14)}</div><button class="btn" data-act="more-genre" data-key="${key}" style="align-self:center" hidden>Load more</button></div>`);
+  if (filtered) {
+    const want = JSON.stringify([st.genre, st.net, st.gsort]);
+    draw(v, `<div class="page">${head}<div class="pick-row">${picks}</div><div class="grid" id="grid">${skeleton(14)}</div><button class="btn" data-act="more-genre" data-key="${key}" style="align-self:center" hidden>Load more</button></div>`);
     st.gpage = 1;
-    discover(tk, gid, 1, st.gsort).then((r) => {
-      if (V[key].mode !== mode || !$('#grid')) return;
-      $('#grid').innerHTML = r.items.map((x) => tile(x)).join('');
-      $('[data-act="more-genre"]').hidden = r.pages <= 1;
+    discover(tk, { genre: st.genre, net: st.net, sort: st.gsort }).then((r) => {
+      if (JSON.stringify([V[key].genre, V[key].net, V[key].gsort]) !== want || !$('#grid')) return;
+      $('#grid').outerHTML = r.items.length ? `<div class="grid" id="grid">${r.items.map((x) => tile(x)).join('')}</div>` : emptyState('Nothing found', 'No titles match those filters. Try another genre or network.');
+      const more = $('[data-act="more-genre"]'); if (more) more.hidden = r.pages <= 1;
     });
     return;
   }
+  // Discover: what's new first, then rows that change from visit to visit.
   const rows = isMovie ? MOVIE_ROWS : TV_ROWS;
-  draw(v, `<div class="page" style="gap:34px">${head}${modeChips}
+  const nets = dealt(key + 'nets', NETWORKS[tk].slice(0, isMovie ? 8 : 12), 3);
+  const gens = dealt(key + 'gens', GENRES[tk].filter(([id]) => id !== 10766), 5);
+  const net = (id) => NETWORKS[tk].find((n) => n[0] === id)[1];
+  const fresh = asyncShelf(`row-${key}-new`, isMovie ? 'New releases' : 'New series', async () => (await discover(tk, { recent: isMovie ? 75 : 60, lang: 'en' })).items);
+  const because = watchedSeeds(isMovie ? 'movie' : 'show').map((it) => asyncShelf(`row-${key}-like${it.tmdbId}`, `Because you watched ${it.title}`, async () => (await similar(tk, it.tmdbId)).items));
+  const gems = asyncShelf(`row-${key}-gems`, 'Hidden gems', async () => (await discover(tk, { sort: 'vote_average.desc', votes: 150, maxVotes: 2500, lang: 'en', page: pageOf(key + 'gemp', 6) })).items.filter((x) => x.rating >= 7));
+  const std = rows.map(([id, title, path]) => asyncShelf(`row-${key}-${id}`, title, async () => (await row(tk, path, id === 'top' ? { page: pageOf(key + 'topp', 5) } : {})).items));
+  draw(v, `<div class="page" style="gap:34px">${head}<div class="pick-row">${picks}</div>
     ${providerCount ? shelf(isMovie ? 'New from your provider' : 'New episodes from your provider', sortItems((isMovie ? C.movies : C.shows).filter((x) => visible(x) && !C.cats.get(x.cat)?.sportsVod), 'added').slice(0, 30), { count: false }) : ''}
-    ${rows.map(([id, title, path]) => asyncShelf(`row-${key}-${id}`, title, async () => (await row(tk, path)).items)).join('')}
-    ${GENRES[tk].slice(0, 6).map(([gid, name]) => asyncShelf(`row-${key}-g${gid}`, name, async () => (await discover(tk, gid)).items)).join('')}
+    ${std[0]}${fresh}${because.join('')}${std.slice(1, 2).join('')}
+    ${nets.map(([id]) => asyncShelf(`row-${key}-n${id}`, `Popular on ${net(id)}`, async () => (await discover(tk, { net: id })).items, `#${key}/net:${id}`)).join('')}
+    ${std.slice(2).join('')}${gems}
+    ${gens.map(([gid, name]) => asyncShelf(`row-${key}-g${gid}`, name, async () => (await discover(tk, { genre: gid, page: pageOf(key + 'gp' + gid, 3) })).items, `#${key}/g:${gid}`)).join('')}
   </div>`);
 }
 export async function moreGenre(key) {
   const st = V[key], tk = key === 'movies' ? 'movie' : 'tv';
   st.gpage = (st.gpage || 1) + 1;
-  const r = await discover(tk, st.mode.slice(2), st.gpage, st.gsort);
+  const r = await discover(tk, { genre: st.genre, net: st.net, sort: st.gsort, page: st.gpage });
   $('#grid')?.insertAdjacentHTML('beforeend', r.items.map((x) => tile(x)).join(''));
   const b = $('[data-act="more-genre"]'); if (b) b.hidden = st.gpage >= r.pages;
 }

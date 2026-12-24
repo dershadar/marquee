@@ -79,8 +79,35 @@ export async function genres(kind) {
   const j = await tmdb(`/genre/${kind}/list`, { language: 'en-US' });
   return (genreCache[kind] = j?.genres || []);
 }
-export const discover = (kind, genreId, page = 1, sort = 'popularity.desc') =>
-  row(kind, `/discover/${kind}`, { with_genres: genreId, page, sort_by: sort, 'vote_count.gte': sort === 'vote_average.desc' ? 300 : 20, include_adult: 'false' });
+/* TV networks (TMDB network ids) and, for movies, the US streaming services they're on (TMDB provider ids). */
+export const NETWORKS = {
+  tv: [[213, 'Netflix'], [49, 'HBO'], [3186, 'Max'], [1024, 'Prime Video'], [2739, 'Disney+'], [453, 'Hulu'], [2552, 'Apple TV+'], [4330, 'Paramount+'], [3353, 'Peacock'],
+    [2, 'ABC'], [6, 'NBC'], [16, 'CBS'], [19, 'FOX'], [71, 'The CW'], [14, 'PBS'], [174, 'AMC'], [88, 'FX'], [67, 'Showtime'], [318, 'Starz'],
+    [47, 'Comedy Central'], [80, 'Adult Swim'], [56, 'Cartoon Network'], [13, 'Nickelodeon'], [54, 'Disney Channel'], [74, 'Bravo'], [210, 'HGTV'],
+    [65, 'History'], [64, 'Discovery'], [43, 'National Geographic'], [4, 'BBC One']],
+  movie: [[8, 'Netflix'], [1899, 'Max'], [9, 'Prime Video'], [337, 'Disney+'], [15, 'Hulu'], [350, 'Apple TV+'], [2303, 'Paramount+'], [386, 'Peacock'],
+    [43, 'Starz'], [526, 'AMC+'], [99, 'Shudder'], [258, 'Criterion Channel'], [283, 'Crunchyroll'], [73, 'Tubi'], [300, 'Pluto TV']],
+};
+const today = () => new Date().toISOString().slice(0, 10);
+const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+/**
+ * TMDB's discover list, filtered by genre and network (or streaming service for movies), any of them optional.
+ * "Newest" leaves out titles that haven't come out yet; recent: N keeps to the last N days.
+ */
+export function discover(kind, { genre = '', net = '', page = 1, sort = 'popularity.desc', recent = 0, votes, maxVotes, lang } = {}) {
+  const tv = kind === 'tv', date = tv ? 'first_air_date' : 'primary_release_date';
+  const p = { page, sort_by: sort, include_adult: 'false', 'vote_count.gte': votes ?? (sort === 'vote_average.desc' ? 300 : recent ? 5 : 20) };
+  if (genre) p.with_genres = genre;
+  if (lang) p.with_original_language = lang;
+  if (maxVotes) p['vote_count.lte'] = maxVotes;
+  if (net && tv) p.with_networks = net;
+  if (net && !tv) Object.assign(p, { with_watch_providers: net, watch_region: 'US', with_watch_monetization_types: 'flatrate|free|ads' });
+  if (sort.startsWith(date) || recent) p[date + '.lte'] = today();
+  if (recent) p[date + '.gte'] = daysAgo(recent);
+  return row(kind, `/discover/${kind}`, p);
+}
+/** Titles like one the viewer watched. */
+export const similar = (kind, tmdbId) => row(kind, `/${kind}/${tmdbId}/recommendations`);
 export async function searchAll(q, page = 1) {
   const j = await tmdb('/search/multi', { query: q, page, include_adult: 'false', language: 'en-US' });
   return (j?.results || []).filter((r) => (r.media_type === 'movie' || r.media_type === 'tv') && r.poster_path).map((r) => toItem(r, r.media_type));
